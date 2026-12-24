@@ -1,7 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import {
   BriefcaseBusiness,
-  LayoutDashboard,
   MessagesSquare,
   Settings,
   UsersRound,
@@ -9,17 +8,16 @@ import {
 import { cn } from '../../utils/cn'
 
 const ITEMS = [
-  { to: '/', label: 'Accueil', icon: LayoutDashboard, end: true },
-  { to: '/offres', label: 'Offres', icon: BriefcaseBusiness },
-  { to: '/candidatures', label: 'Candidats', icon: UsersRound },
-  { to: '/assistant', label: 'Assistant', icon: MessagesSquare },
-  { to: '/parametres', label: 'Réglages', icon: Settings },
+  { to: '/recruiter/applications', label: 'Candidats', icon: UsersRound, end: true },
+  { to: '/recruiter/jobs', label: 'Offres', icon: BriefcaseBusiness },
+  { to: '/recruiter/assistant', label: 'Assistant', icon: MessagesSquare },
+  { to: '/recruiter/settings', label: 'Réglages', icon: Settings },
 ]
 
 export default function MobileNavigation() {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-4">
         {ITEMS.map((item) => {
           const Icon = item.icon
           return (

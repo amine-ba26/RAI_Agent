@@ -3,10 +3,10 @@ import { ChevronLeft, ChevronRight, ShieldCheck, X } from 'lucide-react'
 import { NAV_ITEMS } from '../../utils/constants'
 import { cn } from '../../utils/cn'
 
-function NavItems({ collapsed = false, onNavigate }) {
+function NavItems({ items, collapsed = false, onNavigate }) {
   return (
     <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const Icon = item.icon
         return (
           <NavLink
@@ -64,7 +64,13 @@ function Brand({ collapsed = false }) {
   )
 }
 
-export default function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile }) {
+export default function Sidebar({
+  items = NAV_ITEMS,
+  collapsed,
+  onToggleCollapse,
+  mobileOpen,
+  onCloseMobile,
+}) {
   return (
     <>
       <aside
@@ -74,7 +80,7 @@ export default function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onClo
         )}
       >
         <Brand collapsed={collapsed} />
-        <NavItems collapsed={collapsed} />
+        <NavItems items={items} collapsed={collapsed} />
         <div className={cn('border-t border-ink-100 p-3', collapsed && 'px-2')}>
           <button
             type="button"
@@ -119,7 +125,7 @@ export default function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onClo
               <X className="h-4 w-4" />
             </button>
           </div>
-          <NavItems onNavigate={onCloseMobile} />
+          <NavItems items={items} onNavigate={onCloseMobile} />
         </aside>
       </div>
     </>

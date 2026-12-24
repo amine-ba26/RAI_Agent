@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -14,6 +16,7 @@ from app.core.database import get_db
 from app.models.candidate import Candidate
 from app.models.document import Document
 from app.models.job import Job
+from app.models.notification import Notification, ApplicationStatusHistory
 from app.schemas.assistant import CandidateAnalysis
 from app.schemas.candidate import (
     CandidateCreate,
@@ -47,6 +50,12 @@ def _processing_status(documents: list[Document]) -> str:
 
 def serialize_candidate(candidate: Candidate) -> CandidateRead:
     documents = candidate.documents
+    try:
+        answers = json.loads(candidate.application_answers or "{}")
+        if not isinstance(answers, dict):
+            answers = {}
+    except json.JSONDecodeError:
+        answers = {}
     return CandidateRead(
         id=candidate.id,
         job_id=candidate.job_id,
@@ -54,6 +63,10 @@ def serialize_candidate(candidate: Candidate) -> CandidateRead:
         display_name=candidate.display_name,
         application_status=candidate.application_status,
         created_at=candidate.created_at,
+        submitted_at=candidate.submitted_at,
+        updated_at=candidate.updated_at,
+        withdrawn_at=candidate.withdrawn_at,
+        application_answers=answers,
         document_count=len(documents),
         processing_status=_processing_status(documents),
         job_title=candidate.job.title,
@@ -136,6 +149,7 @@ def create_candidate(
         candidate_reference=reference,
         display_name=(payload.display_name or "").strip() or None,
         application_status="pending",
+        application_answers=json.dumps(payload.application_answers, ensure_ascii=False),
     )
     db.add(candidate)
     try:
@@ -171,7 +185,7 @@ def list_candidates(
     _get_recruiter_job_or_404(db, job_id, user)
     candidates = db.scalars(
         select(Candidate)
-        .where(Candidate.job_id == job_id)
+        .where(Candidate.job_id == job_id, Candidate.documents.any())
         .order_by(Candidate.created_at.desc())
     ).all()
     return [serialize_candidate(candidate) for candidate in candidates]
@@ -184,6 +198,7 @@ def list_all_candidates(
     user: AuthenticatedUser = Depends(require_recruiter),
 ) -> list[CandidateRead]:
     statement = _candidate_query(user).order_by(Candidate.created_at.desc())
+    statement = statement.where(Candidate.documents.any())
     if job_id:
         statement = statement.where(Candidate.job_id == job_id)
     candidates = db.scalars(statement).all()
@@ -196,7 +211,9 @@ def list_my_applications(
     user: AuthenticatedUser = Depends(require_candidate),
 ) -> list[CandidateRead]:
     candidates = db.scalars(
-        _candidate_query(user).order_by(Candidate.created_at.desc())
+        _candidate_query(user)
+        .where(Candidate.documents.any())
+        .order_by(Candidate.created_at.desc())
     ).all()
     return [serialize_candidate(candidate) for candidate in candidates]
 
@@ -233,17 +250,52 @@ def update_candidate_status(
     user: AuthenticatedUser = Depends(require_recruiter),
 ) -> CandidateRead:
     candidate = _get_candidate_or_404(db, candidate_id, user)
+    previous = candidate.application_status
+    if payload.status in {"accepted", "rejected"} and previous in {"accepted", "rejected"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DECISION_FINALE", "message": "Une décision finale ne peut pas être modifiée."},
+        )
     candidate.application_status = payload.status
+    candidate.updated_at = datetime.now(timezone.utc)
+    db.add(ApplicationStatusHistory(
+        application_id=candidate.id,
+        actor_id=user.id,
+        previous_status=previous,
+        new_status=payload.status,
+        reason=payload.reason,
+    ))
+    if candidate.user_id:
+        labels = {
+            "accepted": ("Candidature acceptée", "Votre candidature a été acceptée."),
+            "rejected": ("Candidature non retenue", "Votre candidature n'a pas été retenue."),
+            "under_review": ("Candidature en cours d'examen", "Votre candidature est maintenant en cours d'examen."),
+        }
+        if payload.status in labels:
+            title, message = labels[payload.status]
+            db.add(Notification(
+                recipient_id=candidate.user_id,
+                actor_id=user.id,
+                application_id=candidate.id,
+                job_id=candidate.job_id,
+                notification_type=f"application_{payload.status}",
+                title=title,
+                message=message,
+            ))
     db.commit()
     db.refresh(candidate)
     return serialize_candidate(candidate)
 
 
-@router.delete("/candidates/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/candidates/{candidate_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+)
 def delete_candidate(
     candidate_id: str,
     db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(require_recruiter),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> None:
     candidate = _get_candidate_or_404(db, candidate_id, user)
     stored_paths = [document.stored_path for document in candidate.documents]
@@ -256,6 +308,104 @@ def delete_candidate(
         path = Path(stored_path)
         if path.exists():
             path.unlink()
+
+
+@candidate_router.patch("/{candidate_id}", response_model=CandidateRead)
+def update_application_draft(
+    candidate_id: str,
+    payload: CandidateCreate,
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(require_candidate),
+) -> CandidateRead:
+    candidate = _get_candidate_or_404(db, candidate_id, user)
+    if candidate.application_status not in {"draft", "pending"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "CANDIDATURE_VERROUILLEE", "message": "Une candidature envoyée ne peut pas être remplacée silencieusement."},
+        )
+    candidate.display_name = (payload.display_name or candidate.display_name or "").strip() or None
+    candidate.application_answers = json.dumps(payload.application_answers, ensure_ascii=False)
+    candidate.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(candidate)
+    return serialize_candidate(candidate)
+
+
+@candidate_router.post("/{candidate_id}/submit", response_model=CandidateRead)
+def submit_application(
+    candidate_id: str,
+    payload: CandidateCreate,
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(require_candidate),
+) -> CandidateRead:
+    candidate = _get_candidate_or_404(db, candidate_id, user)
+    if candidate.application_status not in {"draft", "pending"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "CANDIDATURE_DEJA_ENVOYEE", "message": "Cette candidature a déjà été envoyée."},
+        )
+    processed_resume_id = db.scalar(
+        select(Document.id)
+        .where(
+            Document.candidate_id == candidate.id,
+            Document.processing_status == "traite",
+        )
+        .limit(1)
+    )
+    if not processed_resume_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CV_REQUIS",
+                "message": "Ajoutez un CV traité avant d'envoyer votre candidature.",
+            },
+        )
+    candidate.display_name = (payload.display_name or candidate.display_name or "").strip() or None
+    candidate.application_answers = json.dumps(payload.application_answers, ensure_ascii=False)
+    candidate.application_status = "submitted"
+    candidate.submitted_at = datetime.now(timezone.utc)
+    candidate.updated_at = candidate.submitted_at
+    db.commit()
+    db.refresh(candidate)
+    if candidate.user_id:
+        db.add(Notification(
+            recipient_id=candidate.user_id,
+            application_id=candidate.id,
+            job_id=candidate.job_id,
+            notification_type="application_submitted",
+            title="Candidature envoyée",
+            message=f"Votre candidature pour « {candidate.job.title} » a été envoyée.",
+        ))
+        db.commit()
+    return serialize_candidate(candidate)
+
+
+@candidate_router.post("/{candidate_id}/withdraw", response_model=CandidateRead)
+def withdraw_application(
+    candidate_id: str,
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(require_candidate),
+) -> CandidateRead:
+    candidate = _get_candidate_or_404(db, candidate_id, user)
+    if candidate.application_status in {"accepted", "rejected", "withdrawn"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "RETRAIT_INTERDIT", "message": "Cette candidature ne peut plus être retirée."},
+        )
+    previous = candidate.application_status
+    now = datetime.now(timezone.utc)
+    candidate.application_status = "withdrawn"
+    candidate.withdrawn_at = now
+    candidate.updated_at = now
+    db.add(ApplicationStatusHistory(
+        application_id=candidate.id,
+        actor_id=user.id,
+        previous_status=previous,
+        new_status="withdrawn",
+    ))
+    db.commit()
+    db.refresh(candidate)
+    return serialize_candidate(candidate)
 
 
 @router.post("/candidates/{candidate_id}/analyze", response_model=CandidateAnalysis)

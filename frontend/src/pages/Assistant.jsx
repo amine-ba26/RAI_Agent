@@ -22,7 +22,6 @@ import Skeleton from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
 import { api } from '../services/api'
 import { CANDIDATE_STATUS, relativeDate } from '../utils/format'
-import { SUGGESTED_QUESTIONS } from '../utils/constants'
 
 const INTRO_CONTENT =
   "Posez une question sur les documents du candidat sélectionné. Je recherche les passages utiles et je réponds uniquement à partir des preuves retrouvées, avec leurs sources. Je ne classe, ne note et ne recommande aucun candidat. La validation humaine est requise."
@@ -150,6 +149,39 @@ export default function Assistant() {
     () => candidates.find((candidate) => candidate.id === candidateId) || null,
     [candidates, candidateId],
   )
+  const suggestedQuestions = useMemo(() => {
+    if (!selectedJob || !selectedCandidate) return []
+
+    const questions = []
+    const answers = selectedCandidate.application_answers || {}
+    const answeredQuestionIds = (selectedJob.application_questions || [])
+      .filter((question) => {
+        const answer = answers[question.id || question.label]
+        return typeof answer === 'string' && answer.trim().length > 0
+      })
+      .map((question) => {
+        const label = String(question.label || '').trim().slice(0, 100)
+        return label
+          ? `Que révèlent les documents sur le sujet « ${label} » abordé dans la candidature ?`
+          : null
+      })
+      .filter(Boolean)
+
+    questions.push(...answeredQuestionIds)
+    for (const criterion of [
+      ...(selectedJob.required_criteria || []),
+      ...(selectedJob.preferred_criteria || []),
+    ]) {
+      questions.push(
+        `Quels passages du CV documentent « ${criterion} » pour le poste de ${selectedJob.title} ?`,
+      )
+    }
+    questions.push(
+      `Quelles expériences du CV se rapportent aux missions du poste de ${selectedJob.title} ?`,
+      `Quelles informations professionnelles pertinentes pour ${selectedJob.title} ne sont pas mentionnées dans le CV ?`,
+    )
+    return [...new Set(questions)].slice(0, 5)
+  }, [selectedCandidate, selectedJob])
 
   const candidateStatus = selectedCandidate
     ? CANDIDATE_STATUS[selectedCandidate.processing_status] || CANDIDATE_STATUS.aucun_document
@@ -162,6 +194,10 @@ export default function Assistant() {
   const send = async (rawQuestion) => {
     const question = (rawQuestion ?? input).trim()
     if (!question || sending) return
+    if (question.length < 3) {
+      toast.error('Votre question doit contenir au moins 3 caractères.')
+      return
+    }
     if (!jobId || !candidateId) {
       toast.error('Sélectionnez une offre et une candidature.')
       return
@@ -268,7 +304,7 @@ export default function Assistant() {
               Créez une offre, ajoutez une candidature, puis importez un CV pour interroger
               l'assistant.
             </p>
-            <Link to="/offres/nouvelle" className="mt-4 inline-block">
+            <Link to="/recruiter/jobs/new" className="mt-4 inline-block">
               <Button icon={Plus}>Créer une offre</Button>
             </Link>
           </CardContent>
@@ -312,7 +348,7 @@ export default function Assistant() {
                   <Alert tone="warning" icon={FileText} title="Aucune candidature">
                     Cette offre ne contient aucune candidature.
                     <div className="mt-2">
-                      <Link to={`/offres/${jobId}`} className="font-semibold underline">
+                      <Link to={`/recruiter/jobs/${jobId}`} className="font-semibold underline">
                         Gérer les candidatures
                       </Link>
                     </div>
@@ -339,7 +375,7 @@ export default function Assistant() {
                       </p>
                     ) : null}
                     <Link
-                      to={`/candidatures/${selectedCandidate.id}`}
+                      to={`/recruiter/applications/${selectedCandidate.id}`}
                       className="inline-block text-[10px] font-medium text-brand-700 hover:text-brand-800"
                     >
                       Ouvrir le dossier
@@ -352,7 +388,7 @@ export default function Assistant() {
                     <Sparkles className="h-3 w-3" /> Suggestions
                   </p>
                   <div className="space-y-1.5">
-                    {SUGGESTED_QUESTIONS.map((question) => (
+                    {suggestedQuestions.length ? suggestedQuestions.map((question) => (
                       <button
                         key={question}
                         type="button"
@@ -362,7 +398,11 @@ export default function Assistant() {
                       >
                         {question}
                       </button>
-                    ))}
+                    )) : (
+                      <p className="rounded-lg border border-dashed border-ink-200 px-2.5 py-2 text-[11px] leading-relaxed text-ink-400">
+                        Sélectionnez une offre et une candidature pour obtenir des questions adaptées à leur contexte.
+                      </p>
+                    )}
                   </div>
                 </div>
               </CardContent>
@@ -453,6 +493,7 @@ export default function Assistant() {
                     }
                   }}
                   rows={2}
+                  minLength={3}
                   maxLength={2000}
                   placeholder="Ex. Quelles compétences Python sont mentionnées dans ce CV ?"
                   disabled={!selectedCandidate || sending}
@@ -462,7 +503,7 @@ export default function Assistant() {
                   type="submit"
                   icon={Send}
                   loading={sending}
-                  disabled={!canAsk || !input.trim()}
+                  disabled={!canAsk || input.trim().length < 3}
                   className="h-11"
                 >
                   Envoyer

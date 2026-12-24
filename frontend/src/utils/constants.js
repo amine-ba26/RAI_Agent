@@ -4,31 +4,27 @@ import {
   MessagesSquare,
   Settings,
   ShieldCheck,
+  UserCheck,
   UsersRound,
 } from 'lucide-react'
 
 export const NAV_ITEMS = [
-  { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
-  { to: '/offres', label: "Offres d'emploi", icon: BriefcaseBusiness },
-  { to: '/candidatures', label: 'Candidatures', icon: UsersRound },
-  { to: '/assistant', label: 'Assistant IA', icon: MessagesSquare },
-  { to: '/ia-responsable', label: 'IA responsable', icon: ShieldCheck },
-  { to: '/parametres', label: 'Paramètres', icon: Settings },
+  { to: '/recruiter/applications', label: 'Candidatures', icon: UsersRound, end: true },
+  { to: '/recruiter/jobs', label: "Offres d'emploi", icon: BriefcaseBusiness },
+  { to: '/recruiter/assistant', label: 'Assistant IA', icon: MessagesSquare },
+  { to: '/recruiter/settings', label: 'Paramètres', icon: Settings },
+]
+
+export const ADMIN_NAV_ITEMS = [
+  { to: '/admin/dashboard', label: "Vue d'ensemble", icon: LayoutDashboard, end: true },
+  { to: '/admin/accounts', label: 'Gestion des comptes', icon: UsersRound },
+  { to: '/admin/recruiter-requests', label: 'Demandes recruteur', icon: UserCheck },
 ]
 
 export const HUMAN_VALIDATION_MESSAGE =
   "Cette analyse est une assistance documentaire générée par une intelligence artificielle. Elle ne constitue pas une décision de recrutement. Les informations doivent être vérifiées et interprétées par un recruteur humain."
 
 export const HUMAN_VALIDATION_REQUIRED = 'Validation humaine requise.'
-
-export const SUGGESTED_QUESTIONS = [
-  'Quelles compétences Python sont mentionnées ?',
-  'Le candidat possède-t-il une expérience avec FastAPI ?',
-  'Quels projets techniques sont décrits ?',
-  'Quelles certifications sont explicitement mentionnées ?',
-  'Quelles informations sont absentes ?',
-  'Sur quelles pages trouve-t-on ces informations ?',
-]
 
 export const RAI_PRINCIPLES = [
   {

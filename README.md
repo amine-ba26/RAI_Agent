@@ -8,10 +8,22 @@ Assistant de recrutement responsable fondé sur la RAG, Gemini et une supervisio
 
 ## 1. Introduction
 
+## Platform migration
+
+The recruitment platform schema additions are in `backend/migrations/20261217_platform_v1.sql`.
+Apply this controlled SQL migration to the Supabase/PostgreSQL database before production deployment:
+
+```bash
+psql "$DATABASE_URL" -f backend/migrations/20261217_platform_v1.sql
+```
+
+The SQLAlchemy application models may also create missing tables during startup, but production deployments should use the migration file and keep database credentials server-side.
+
 ResponsibleRecruit AI propose un espace recruteur et un espace candidat. Les candidats peuvent :
 
 - créer un compte, consulter les offres ouvertes et postuler avec un CV PDF ou DOCX ;
-- suivre l'état de leurs candidatures dans leur tableau de bord.
+- suivre l'état de leurs candidatures et retirer ou supprimer définitivement leurs dossiers.
+- une candidature ne peut être envoyée sans CV traité ; les listes n'affichent pas les dossiers sans document.
 
 Les recruteurs peuvent :
 
@@ -21,10 +33,14 @@ Les recruteurs peuvent :
 - extraire, nettoyer, découper et indexer les documents ;
 - rechercher sémantiquement des passages dans les CV ;
 - dialoguer avec un assistant RAG Gemini ;
+- recevoir des suggestions de questions adaptées à l'offre et à la candidature sélectionnées ;
+- publier une offre ouverte depuis un formulaire complet, puis la rendre visible dans l'espace candidat ;
 - enregistrer une décision humaine d'acceptation ou de refus et la rendre visible au candidat ;
 - générer une matrice de preuves par critère, avec citations et références ;
 - identifier les informations absentes ou ambiguës ;
 - supprimer les documents, candidatures et vecteurs associés.
+
+Les sessions Supabase conservent et renouvellent les jetons JWT ; l'application demande également un renouvellement périodique et déconnecte localement après 10 minutes d'inactivité. Un bouton de thème clair/sombre est disponible dans les espaces authentifiés.
 
 Toute l'interface, les messages et la documentation sont en français.
 
@@ -121,7 +137,7 @@ Voir `PROJECT_ARCHITECTURE.md` pour le détail des flux et des décisions techni
 
 **IA**
 
-- Chat : Gemini (`gemini-2.5-flash` par défaut)
+- Chat : Gemini (`gemini-3.5-flash-lite` par défaut)
 - Embeddings : Ollama (`embeddinggemma` par défaut)
 
 Aucun framework RAG externe (LangChain, LlamaIndex) n'est utilisé. Aucun Docker ni microservice.
@@ -284,7 +300,7 @@ SUPABASE_URL=https://[PROJECT_REF].supabase.co
 SUPABASE_ANON_KEY=[SUPABASE_PUBLISHABLE_OR_ANON_KEY]
 
 GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_TIMEOUT_SECONDS=120
 GEMINI_TEMPERATURE=0.1
 
@@ -334,15 +350,35 @@ VITE_SUPABASE_URL=https://[PROJECT_REF].supabase.co
 VITE_SUPABASE_ANON_KEY=[SUPABASE_PUBLISHABLE_OR_ANON_KEY]
 ```
 
-Les comptes candidat peuvent s'inscrire depuis la page de connexion. Les comptes recruteur doivent être provisionnés par un administrateur de confiance avec `app_metadata.role = "recruiter"` dans Supabase Auth ; le rôle ne peut pas être choisi lors d'une inscription publique. Pour promouvoir un compte existant, un administrateur peut exécuter dans le SQL Editor Supabase :
+Les candidats peuvent créer un compte depuis la page de connexion. Si la confirmation d'adresse est activée dans Supabase, ils doivent valider le lien reçu avant de se connecter ; la page de connexion permet de renvoyer ce lien. Les recruteurs disposent d'un formulaire de demande séparé : la confirmation d'adresse est également requise, et les coordonnées fournies sont enregistrées dans les métadonnées utilisateur Supabase avec `requested_role = "recruiter"`, sans donner d'accès recruteur. Un administrateur peut examiner, approuver ou refuser les demandes depuis **Administration → Demandes recruteur**. L'approbation est bloquée tant que l'adresse e-mail n'est pas confirmée.
+
+### Comptes de démonstration provisionnés
+
+| Rôle | Adresse de connexion |
+| --- | --- |
+| Administrateur | `admin@demo.com` |
+| Candidat | `candidate.demo@example.com` |
+| Recruteur | `recruiter.demo@example.com` |
+
+Les mots de passe sont communiqués séparément et ne sont volontairement pas enregistrés dans le dépôt. Conservez-les dans un gestionnaire de mots de passe et ne partagez pas ce fichier avec des secrets ajoutés.
+
+### Initialiser le premier administrateur
+
+Créez ou invitez d'abord le compte dans Supabase Auth et confirmez son adresse. Un opérateur de confiance attribue ensuite le rôle dans le SQL Editor Supabase :
 
 ```sql
 UPDATE auth.users
-SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role":"recruiter"}'::jsonb
-WHERE email = 'recruiter@example.com';
+SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb)
+    || '{"role":"admin","account_status":"active"}'::jsonb
+WHERE email = 'admin@example.com'
+  AND email_confirmed_at IS NOT NULL;
 ```
 
-Remplacez l'adresse par celle du compte créé. Le recruteur doit ensuite se déconnecter et se reconnecter pour actualiser son rôle. N'exécutez pas cette commande depuis le navigateur.
+Remplacez l'adresse par celle du compte administrateur vérifié. Déconnectez-vous puis reconnectez-vous pour charger le rôle. Les rôles administrateur et recruteur sont lus uniquement depuis `app_metadata`; ne les attribuez jamais via les métadonnées modifiables par l'utilisateur ni depuis le navigateur.
+
+La gestion des comptes requiert `SUPABASE_SERVICE_ROLE_KEY` dans `backend/.env`. Cette clé doit rester côté serveur et ne doit jamais être ajoutée à `frontend/.env` ou exposée au navigateur. Les comptes administrateurs ne peuvent pas être suspendus depuis l'interface d'administration.
+
+Le tableau de bord administrateur lit les comptes via Supabase Auth et les offres/candidatures depuis les tables PostgreSQL. Les administrateurs peuvent consulter toutes les offres via les endpoints `GET /api/jobs` et `GET /api/jobs/{id}` ; les créations, modifications et suppressions restent réservées aux recruteurs.
 
 Dans **Supabase Auth → URL Configuration**, ajoutez `http://localhost:5173` aux URLs de redirection autorisées, puis ajoutez l'URL de production au déploiement.
 
@@ -355,8 +391,9 @@ Dans **Supabase Auth → URL Configuration**, ajoutez `http://localhost:5173` au
 | `DATABASE_URL` | URL Supabase PostgreSQL | Base relationnelle SQLAlchemy |
 | `SUPABASE_URL` | URL du projet | Vérification des sessions Auth côté serveur |
 | `SUPABASE_ANON_KEY` | Clé publique du projet | Vérification Supabase Auth côté serveur |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clé privée du projet | Gestion administrateur Supabase côté serveur seulement |
 | `GEMINI_API_KEY` | À renseigner | Clé privée du modèle de chat, backend seulement |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Modèle de génération |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Modèle de génération |
 | `GEMINI_TIMEOUT_SECONDS` | `120` | Délai maximal Gemini |
 | `GEMINI_TEMPERATURE` | `0.1` | Température par défaut du chat |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Service local d'embeddings |
@@ -463,6 +500,7 @@ Règles essentielles :
 | `POST` | `/api/candidates/{candidate_id}/analyze` | Matrice de preuves |
 | `POST` | `/api/candidates/{candidate_id}/documents` | Importer un CV |
 | `GET` | `/api/candidates/{candidate_id}/documents` | Lister les documents |
+| `GET` | `/api/documents/{document_id}/download` | Télécharger un document autorisé |
 | `POST` | `/api/documents/{document_id}/reprocess` | Relancer le traitement |
 | `DELETE` | `/api/documents/{document_id}` | Supprimer fichier, métadonnées et vecteurs |
 | `POST` | `/api/assistant/chat` | Question RAG filtrée |

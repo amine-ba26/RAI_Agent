@@ -12,6 +12,7 @@ from app.schemas.document import DocumentRead
 
 class CandidateCreate(BaseModel):
     display_name: str | None = Field(default=None, max_length=255)
+    application_answers: dict = Field(default_factory=dict)
 
 
 class CandidateRead(BaseModel):
@@ -23,6 +24,10 @@ class CandidateRead(BaseModel):
     job_title: str | None = None
     job_organization: str | None = None
     created_at: datetime
+    submitted_at: datetime | None = None
+    updated_at: datetime | None = None
+    withdrawn_at: datetime | None = None
+    application_answers: dict = Field(default_factory=dict)
     document_count: int = 0
     processing_status: str = "aucun_document"
 
@@ -36,4 +41,5 @@ class CandidateDetail(CandidateRead):
 
 
 class CandidateStatusUpdate(BaseModel):
-    status: Literal["pending", "accepted", "rejected"]
+    status: Literal["draft", "submitted", "under_review", "accepted", "rejected", "withdrawn", "pending"]
+    reason: str | None = Field(default=None, max_length=2000)

@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CircleHelp,
   ClipboardCheck,
+  Download,
   FileText,
   MessagesSquare,
   ShieldCheck,
@@ -17,7 +18,6 @@ import {
 import PageHeader from '../components/layout/PageHeader'
 import EvidenceMatrix from '../components/candidates/EvidenceMatrix'
 import DocumentList from '../components/documents/DocumentList'
-import DocumentUploader from '../components/documents/DocumentUploader'
 import Alert from '../components/ui/Alert'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
@@ -27,7 +27,7 @@ import EmptyState from '../components/ui/EmptyState'
 import Skeleton from '../components/ui/Skeleton'
 import Tabs from '../components/ui/Tabs'
 import { useToast } from '../components/ui/Toast'
-import { api } from '../services/api'
+import { api, downloadDocument } from '../services/api'
 import { CANDIDATE_STATUS, formatDate, formatDateTime } from '../utils/format'
 import {
   HUMAN_VALIDATION_MESSAGE,
@@ -53,6 +53,7 @@ export default function CandidateDetails() {
   const [documentToDelete, setDocumentToDelete] = useState(null)
   const [deletingDocument, setDeletingDocument] = useState(false)
   const [reprocessingId, setReprocessingId] = useState(null)
+  const [downloadingDocumentId, setDownloadingDocumentId] = useState(null)
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -113,7 +114,7 @@ export default function CandidateDetails() {
     try {
       await api.deleteCandidate(candidate.id)
       toast.success('La candidature et ses données associées ont été supprimées.')
-      navigate('/candidatures')
+      navigate('/recruiter/applications')
     } catch (err) {
       toast.error(err.message || 'La suppression de la candidature a échoué.')
     } finally {
@@ -174,6 +175,17 @@ export default function CandidateDetails() {
     }
   }
 
+  const download = async (document) => {
+    setDownloadingDocumentId(document.id)
+    try {
+      await downloadDocument(document.id, document.filename)
+    } catch (err) {
+      toast.error(err.message || 'Le téléchargement du document a échoué.')
+    } finally {
+      setDownloadingDocumentId(null)
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -196,7 +208,7 @@ export default function CandidateDetails() {
           title="Candidature introuvable"
           description="Cette candidature n'existe pas ou n'est plus accessible."
           actions={
-            <Link to="/candidatures">
+            <Link to="/recruiter/applications">
               <Button variant="outline" icon={ArrowLeft}>
                 Retour
               </Button>
@@ -229,12 +241,12 @@ export default function CandidateDetails() {
         } · créée le ${formatDate(candidate.created_at)}`}
         actions={
           <>
-            <Link to="/candidatures">
+            <Link to="/recruiter/applications">
               <Button variant="outline" icon={ArrowLeft}>
                 Retour
               </Button>
             </Link>
-            <Link to={`/assistant?job=${candidate.job_id}&candidate=${candidate.id}`}>
+            <Link to={`/recruiter/assistant?job=${candidate.job_id}&candidate=${candidate.id}`}>
               <Button variant="outline" icon={MessagesSquare}>
                 Assistant IA
               </Button>
@@ -261,7 +273,7 @@ export default function CandidateDetails() {
             <BriefcaseBusiness className="h-3.5 w-3.5" /> Offre associée
           </p>
           <Link
-            to={`/offres/${candidate.job_id}`}
+            to={`/recruiter/jobs/${candidate.job_id}`}
             className="mt-1 line-clamp-2 text-xs font-semibold text-ink-800 hover:text-brand-700"
           >
             {candidate.job_title}
@@ -309,22 +321,20 @@ export default function CandidateDetails() {
               <CardTitle>Documents du candidat</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
-              <DocumentUploader
-                candidateId={candidate.id}
-                onUploaded={() => load({ silent: true })}
-              />
-              <div className="border-t border-ink-100 pt-4">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-semibold text-ink-800">Documents de la candidature</h4>
-                  <span className="text-[10px] text-ink-400">PDF ou DOCX</span>
-                </div>
-                <DocumentList
-                  documents={documents}
-                  onDelete={setDocumentToDelete}
-                  onReprocess={reprocess}
-                  busyDocumentId={reprocessingId}
-                />
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold text-ink-800">Documents de la candidature</h4>
+                <span className="inline-flex items-center gap-1 text-[10px] text-ink-400">
+                  <Download className="h-3 w-3" /> Téléchargement disponible
+                </span>
               </div>
+              <DocumentList
+                documents={documents}
+                onDelete={setDocumentToDelete}
+                onReprocess={reprocess}
+                onDownload={download}
+                busyDocumentId={reprocessingId}
+                downloadingDocumentId={downloadingDocumentId}
+              />
             </CardContent>
           </Card>
 
@@ -550,7 +560,7 @@ export default function CandidateDetails() {
                     )}
                   </div>
                   <Link
-                    to={`/offres/${job.id}`}
+                    to={`/recruiter/jobs/${job.id}`}
                     className="text-[11px] font-medium text-brand-700 hover:text-brand-800"
                   >
                     Consulter l'offre
@@ -574,7 +584,7 @@ export default function CandidateDetails() {
                 passages précis et affiche ses sources.
               </p>
               <Link
-                to={`/assistant?job=${candidate.job_id}&candidate=${candidate.id}`}
+                to={`/recruiter/assistant?job=${candidate.job_id}&candidate=${candidate.id}`}
                 className="block"
               >
                 <Button variant="outline" icon={MessagesSquare} className="w-full">

@@ -30,25 +30,19 @@ const QUICK_ACTIONS = [
   {
     label: 'Créer une offre',
     description: 'Définir un poste et ses critères professionnels.',
-    to: '/offres/nouvelle',
+    to: '/recruiter/jobs/new',
     icon: Plus,
-  },
-  {
-    label: 'Ajouter une candidature',
-    description: 'Rattacher un profil à une offre existante.',
-    to: '/candidatures?nouvelle=1',
-    icon: UsersRound,
   },
   {
     label: "Interroger l'assistant",
     description: 'Rechercher une information dans les CV.',
-    to: '/assistant',
+    to: '/recruiter/assistant',
     icon: MessagesSquare,
   },
   {
     label: 'Consulter les garde-fous',
     description: 'Comprendre les limites et la validation humaine.',
-    to: '/ia-responsable',
+    to: '/recruiter/responsible-ai',
     icon: ShieldCheck,
   },
 ]
@@ -113,7 +107,7 @@ export default function Dashboard() {
             <Button variant="outline" icon={RefreshCw} onClick={load} loading={loading}>
               Actualiser
             </Button>
-            <Link to="/offres/nouvelle">
+            <Link to="/recruiter/jobs/new">
               <Button icon={Plus}>Nouvelle offre</Button>
             </Link>
           </>
@@ -195,7 +189,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader
             action={
-              <Link to="/offres" className="text-xs font-medium text-brand-700 hover:text-brand-800">
+              <Link to="/recruiter/jobs" className="text-xs font-medium text-brand-700 hover:text-brand-800">
                 Tout voir
               </Link>
             }
@@ -228,7 +222,7 @@ export default function Dashboard() {
                       <tr key={job.id} className="hover:bg-ink-50/60">
                         <td className="px-4 py-3">
                           <Link
-                            to={`/offres/${job.id}`}
+                            to={`/recruiter/jobs/${job.id}`}
                             className="line-clamp-1 text-xs font-semibold text-ink-800 hover:text-brand-700"
                           >
                             {job.title}
@@ -250,7 +244,7 @@ export default function Dashboard() {
                           <div className="flex items-center justify-end gap-1">
                             <button
                               type="button"
-                              onClick={() => navigate(`/offres/${job.id}`)}
+                              onClick={() => navigate(`/recruiter/jobs/${job.id}`)}
                               className="focus-ring rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
                               aria-label={`Consulter ${job.title}`}
                             >
@@ -258,7 +252,7 @@ export default function Dashboard() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => navigate(`/offres/${job.id}/modifier`)}
+                              onClick={() => navigate(`/recruiter/jobs/${job.id}/edit`)}
                               className="focus-ring rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
                               aria-label={`Modifier ${job.title}`}
                             >
@@ -286,7 +280,7 @@ export default function Dashboard() {
               title="Aucune offre"
               description="Créez votre première offre pour organiser vos candidatures."
               action={
-                <Link to="/offres/nouvelle">
+                <Link to="/recruiter/jobs/new">
                   <Button icon={Plus} size="sm">
                     Créer une offre
                   </Button>
@@ -300,7 +294,7 @@ export default function Dashboard() {
           <CardHeader
             action={
               <Link
-                to="/candidatures"
+                to="/recruiter/applications"
                 className="text-xs font-medium text-brand-700 hover:text-brand-800"
               >
                 Tout voir
@@ -336,7 +330,7 @@ export default function Dashboard() {
                       <tr key={candidate.id} className="hover:bg-ink-50/60">
                         <td className="px-4 py-3">
                           <Link
-                            to={`/candidatures/${candidate.id}`}
+                            to={`/recruiter/applications/${candidate.id}`}
                             className="line-clamp-1 text-xs font-semibold text-ink-800 hover:text-brand-700"
                           >
                             {candidate.display_name || candidate.candidate_reference}
@@ -365,14 +359,14 @@ export default function Dashboard() {
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-1">
                             <Link
-                              to={`/candidatures/${candidate.id}`}
+                              to={`/recruiter/applications/${candidate.id}`}
                               className="focus-ring rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
                               aria-label="Ouvrir le profil"
                             >
                               <ArrowRight className="h-3.5 w-3.5" />
                             </Link>
                             <Link
-                              to={`/candidatures/${candidate.id}#documents`}
+                              to={`/recruiter/applications/${candidate.id}#documents`}
                               className="focus-ring rounded-lg p-1.5 text-ink-400 hover:bg-brand-50 hover:text-brand-700"
                               aria-label="Voir les documents"
                             >
@@ -398,14 +392,7 @@ export default function Dashboard() {
             <EmptyState
               icon={UsersRound}
               title="Aucune candidature"
-              description="Ajoutez une candidature à une offre pour importer un CV."
-              action={
-                <Link to="/candidatures?nouvelle=1">
-                  <Button icon={Plus} size="sm">
-                    Ajouter une candidature
-                  </Button>
-                </Link>
-              }
+              description="Les candidatures envoyées par les candidats avec un CV apparaîtront ici."
             />
           )}
         </Card>
@@ -425,7 +412,7 @@ export default function Dashboard() {
               </p>
             </div>
           </div>
-          <Link to="/ia-responsable" className="shrink-0">
+          <Link to="/recruiter/responsible-ai" className="shrink-0">
             <Button variant="outline" size="sm">
               En savoir plus
             </Button>

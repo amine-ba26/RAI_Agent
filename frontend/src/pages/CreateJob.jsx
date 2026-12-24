@@ -18,6 +18,13 @@ const EMPTY_FORM = {
   title: '',
   organization: '',
   description: '',
+  responsibilities: '',
+  location: '',
+  workplace_type: 'on_site',
+  employment_type: 'full_time',
+  experience_level: '',
+  salary_min: '',
+  salary_max: '',
   required_criteria: [],
   preferred_criteria: [],
   status: 'ouverte',
@@ -49,6 +56,13 @@ export default function CreateJob() {
           title: job.title,
           organization: job.organization,
           description: job.description,
+          responsibilities: job.responsibilities || '',
+          location: job.location || '',
+          workplace_type: job.workplace_type || 'on_site',
+          employment_type: job.employment_type || 'full_time',
+          experience_level: job.experience_level || '',
+          salary_min: job.salary_min ?? '',
+          salary_max: job.salary_max ?? '',
           required_criteria: job.required_criteria,
           preferred_criteria: job.preferred_criteria,
           status: job.status,
@@ -80,6 +94,14 @@ export default function CreateJob() {
       setError("L'organisation doit contenir au moins 2 caractères.")
       return
     }
+    if (
+      form.salary_min !== '' &&
+      form.salary_max !== '' &&
+      Number(form.salary_max) < Number(form.salary_min)
+    ) {
+      setError('Le salaire maximum doit être supérieur ou égal au salaire minimum.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -87,13 +109,20 @@ export default function CreateJob() {
         title: form.title.trim(),
         organization: form.organization.trim(),
         description: form.description.trim(),
+        responsibilities: form.responsibilities.trim(),
+        location: form.location.trim(),
+        workplace_type: form.workplace_type,
+        employment_type: form.employment_type,
+        experience_level: form.experience_level,
+        salary_min: form.salary_min === '' ? null : Number(form.salary_min),
+        salary_max: form.salary_max === '' ? null : Number(form.salary_max),
         required_criteria: form.required_criteria,
         preferred_criteria: form.preferred_criteria,
         status: form.status,
       }
       const saved = isEdit ? await api.updateJob(jobId, payload) : await api.createJob(payload)
-      toast.success(isEdit ? "L'offre a été mise à jour." : "L'offre d'emploi a été créée.")
-      navigate(`/offres/${saved.id}`)
+      toast.success(isEdit ? "L'offre a été mise à jour." : "L'offre a été publiée.")
+      navigate(`/recruiter/jobs/${saved.id}`)
     } catch (err) {
       setError(err.message || "L'enregistrement de l'offre a échoué.")
       setViolations(err.violations || [])
@@ -150,7 +179,7 @@ export default function CreateJob() {
         title={isEdit ? "Modifier l'offre d'emploi" : "Créer une offre d'emploi"}
         description="Définissez un poste et des critères strictement professionnels. Les critères liés à des caractéristiques protégées sont automatiquement refusés."
         actions={
-          <Link to={isEdit ? `/offres/${jobId}` : '/offres'}>
+          <Link to="/recruiter/jobs">
             <Button variant="outline" icon={ArrowLeft}>
               Retour
             </Button>
@@ -196,12 +225,74 @@ export default function CreateJob() {
                 maxLength={255}
                 required
               />
+              <Input
+                label="Lieu"
+                value={form.location}
+                onChange={(event) => update('location', event.target.value)}
+                placeholder="Ville ou région"
+                maxLength={255}
+              />
+              <Select
+                label="Type de lieu de travail"
+                value={form.workplace_type}
+                onChange={(event) => update('workplace_type', event.target.value)}
+              >
+                <option value="on_site">Présentiel</option>
+                <option value="hybrid">Hybride</option>
+                <option value="remote">Télétravail</option>
+              </Select>
+              <Select
+                label="Type de contrat"
+                value={form.employment_type}
+                onChange={(event) => update('employment_type', event.target.value)}
+              >
+                <option value="full_time">Temps plein</option>
+                <option value="part_time">Temps partiel</option>
+                <option value="contract">Contrat</option>
+                <option value="internship">Stage</option>
+              </Select>
+              <Select
+                label="Niveau d'expérience"
+                value={form.experience_level}
+                onChange={(event) => update('experience_level', event.target.value)}
+              >
+                <option value="">Non précisé</option>
+                <option value="junior">Junior</option>
+                <option value="intermediate">Intermédiaire</option>
+                <option value="senior">Senior</option>
+                <option value="lead">Responsable / Lead</option>
+              </Select>
+              <Input
+                label="Salaire minimum annuel"
+                type="number"
+                min="0"
+                step="1000"
+                value={form.salary_min}
+                onChange={(event) => update('salary_min', event.target.value)}
+              />
+              <Input
+                label="Salaire maximum annuel"
+                type="number"
+                min="0"
+                step="1000"
+                value={form.salary_max}
+                onChange={(event) => update('salary_max', event.target.value)}
+              />
               <Textarea
                 label="Description du poste"
                 value={form.description}
                 onChange={(event) => update('description', event.target.value)}
                 placeholder="Missions, contexte, responsabilités…"
                 rows={6}
+                containerClassName="sm:col-span-2"
+                maxLength={20000}
+              />
+              <Textarea
+                label="Responsabilités principales"
+                value={form.responsibilities}
+                onChange={(event) => update('responsibilities', event.target.value)}
+                placeholder="Missions et responsabilités du poste"
+                rows={4}
                 containerClassName="sm:col-span-2"
                 maxLength={20000}
               />
@@ -243,13 +334,13 @@ export default function CreateJob() {
           </Card>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Link to={isEdit ? `/offres/${jobId}` : '/offres'}>
+            <Link to="/recruiter/jobs">
               <Button variant="outline" type="button">
                 Annuler
               </Button>
             </Link>
             <Button type="submit" icon={Save} loading={saving}>
-              {isEdit ? 'Enregistrer les modifications' : "Créer l'offre"}
+              {isEdit ? 'Enregistrer les modifications' : "Publier l'offre"}
             </Button>
           </div>
         </div>

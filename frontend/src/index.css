@@ -34,6 +34,166 @@
   }
 }
 
+@layer utilities {
+  .dark {
+    color-scheme: dark;
+  }
+
+  .dark body {
+    background-color: #0a0f1c;
+    color: #e2e8f0;
+  }
+
+  .dark .bg-white {
+    background-color: #151f30;
+  }
+
+  .dark .bg-ink-50 {
+    background-color: #0e1625;
+  }
+
+  .dark .bg-ink-100 {
+    background-color: #182438;
+  }
+
+  .dark .bg-ink-200 {
+    background-color: #25334a;
+  }
+
+  .dark .bg-brand-50,
+  .dark [class~='bg-brand-50/60'] {
+    background-color: #162a46;
+  }
+
+  .dark .bg-rose-50 {
+    background-color: #3b202b;
+  }
+
+  .dark .bg-amber-50,
+  .dark [class~='bg-amber-50/70'] {
+    background-color: #3f2d13;
+  }
+
+  .dark .bg-emerald-50,
+  .dark .bg-green-50 {
+    background-color: #10392f;
+  }
+
+  .dark .bg-emerald-100,
+  .dark .bg-green-100 {
+    background-color: #14523f;
+  }
+
+  .dark .text-ink-950,
+  .dark .text-ink-900 {
+    color: #f1f5f9;
+  }
+
+  .dark .text-ink-800 {
+    color: #e2e8f0;
+  }
+
+  .dark .text-ink-700 {
+    color: #cbd5e1;
+  }
+
+  .dark .text-ink-600,
+  .dark .text-ink-500 {
+    color: #9aa8bb;
+  }
+
+  .dark .text-ink-400 {
+    color: #7b8ba3;
+  }
+
+  .dark .text-brand-700,
+  .dark .text-brand-800 {
+    color: #bfdbfe;
+  }
+
+  .dark .text-emerald-600,
+  .dark .text-emerald-700,
+  .dark .text-emerald-800,
+  .dark .text-emerald-900,
+  .dark .text-green-600,
+  .dark .text-green-700 {
+    color: #a7f3d0;
+  }
+
+  .dark .text-rose-600,
+  .dark .text-rose-700,
+  .dark .text-rose-800,
+  .dark .text-rose-900 {
+    color: #fda4af;
+  }
+
+  .dark .text-amber-700,
+  .dark .text-amber-800,
+  .dark .text-amber-900 {
+    color: #fcd34d;
+  }
+
+  .dark .border-ink-100,
+  .dark .border-ink-200,
+  .dark .border-ink-300 {
+    border-color: #334155;
+  }
+
+  .dark .border-brand-100,
+  .dark .border-brand-200,
+  .dark .border-emerald-100,
+  .dark .border-emerald-200,
+  .dark .border-rose-100,
+  .dark .border-rose-200,
+  .dark .border-amber-100 {
+    border-color: #334155;
+  }
+
+  .dark .placeholder\:text-ink-400::placeholder {
+    color: #64748b;
+  }
+
+  .dark [class~='bg-ink-50/40'],
+  .dark [class~='bg-ink-50/50'],
+  .dark [class~='bg-ink-50/60'] {
+    background-color: rgb(15 23 42 / 0.72);
+  }
+
+  .dark [class~='bg-white/90'],
+  .dark [class~='bg-white/95'] {
+    background-color: rgb(21 31 48 / 0.96);
+  }
+
+  .dark .focus-ring {
+    --tw-ring-offset-color: #151f30;
+  }
+
+  .dark .shadow-card {
+    box-shadow: 0 14px 36px rgb(0 0 0 / 0.18);
+  }
+
+  .dark input,
+  .dark textarea,
+  .dark select {
+    color: #e2e8f0;
+    background-color: #151f30;
+    border-color: #34445c;
+  }
+
+  .dark option {
+    color: #e2e8f0;
+    background-color: #151f30;
+  }
+
+  .dark * {
+    scrollbar-color: #475569 transparent;
+  }
+
+  .dark *::-webkit-scrollbar-thumb {
+    background-color: #475569;
+  }
+}
+
 @layer components {
   .focus-ring {
     @apply outline-none ring-offset-2 ring-offset-white focus-visible:ring-2 focus-visible:ring-brand-500;

@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   BriefcaseBusiness,
   CheckCircle2,
   Eye,
   FileText,
-  MoreHorizontal,
   Plus,
-  Sparkles,
-  Trash2,
   XCircle,
   UsersRound,
 } from 'lucide-react'
@@ -18,23 +15,39 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import ConfirmationDialog from '../components/ui/ConfirmationDialog'
 import DataTable from '../components/ui/Table'
-import Dropdown, { DropdownItem } from '../components/ui/Dropdown'
-import Input from '../components/ui/Input'
-import Modal from '../components/ui/Modal'
 import Select from '../components/ui/Select'
 import { useToast } from '../components/ui/Toast'
 import { api } from '../services/api'
-import { CANDIDATE_STATUS, formatDate } from '../utils/format'
+import { formatDate } from '../utils/format'
 
 const APPLICATION_STATUS = {
+  draft: { label: 'Brouillon', tone: 'neutral' },
   pending: { label: 'En cours', tone: 'warning' },
+  submitted: { label: 'Soumise', tone: 'warning' },
+  under_review: { label: 'En examen', tone: 'warning' },
   accepted: { label: 'Acceptée', tone: 'success' },
   rejected: { label: 'Non retenue', tone: 'neutral' },
+  withdrawn: { label: 'Retirée', tone: 'neutral' },
+}
+
+const TREATMENT_STATUS = {
+  pending: { label: 'En attente', tone: 'warning' },
+  accepted: { label: 'Documents traités', tone: 'success' },
+  rejected: { label: 'Non retenue', tone: 'neutral' },
+  withdrawn: { label: 'Retirée', tone: 'neutral' },
+  draft: { label: 'Brouillon', tone: 'neutral' },
+}
+
+function getTreatmentStatus(candidate) {
+  const applicationStatus = candidate.application_status || 'pending'
+  const key = ['submitted', 'under_review'].includes(applicationStatus)
+    ? 'pending'
+    : applicationStatus
+  return { key, ...(TREATMENT_STATUS[key] || TREATMENT_STATUS.pending) }
 }
 
 export default function Candidates() {
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
   const toast = useToast()
   const [jobs, setJobs] = useState([])
   const [candidates, setCandidates] = useState([])
@@ -42,14 +55,8 @@ export default function Candidates() {
   const [error, setError] = useState(null)
   const [jobFilter, setJobFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
-  const [applicationStatusFilter, setApplicationStatusFilter] = useState('')
-  const [pendingDelete, setPendingDelete] = useState(null)
-  const [deleting, setDeleting] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [createJobId, setCreateJobId] = useState('')
-  const [displayName, setDisplayName] = useState('')
-  const [creating, setCreating] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(null)
+  const [pendingDecision, setPendingDecision] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -68,16 +75,6 @@ export default function Candidates() {
   useEffect(() => {
     load()
   }, [load])
-
-  useEffect(() => {
-    if (searchParams.get('nouvelle') !== '1' || loading || !jobs.length) return
-    setCreateJobId(jobFilter || jobs[0]?.id || '')
-    setDisplayName('')
-    setCreateOpen(true)
-    const next = new URLSearchParams(searchParams)
-    next.delete('nouvelle')
-    setSearchParams(next, { replace: true })
-  }, [searchParams, loading, jobs, jobFilter, setSearchParams])
 
   const jobMap = useMemo(() => {
     const map = new Map()
@@ -102,57 +99,11 @@ export default function Candidates() {
     () =>
       rows.filter((candidate) => {
         if (jobFilter && candidate.job_id !== jobFilter) return false
-        if (statusFilter && candidate.processing_status !== statusFilter) return false
-        if (
-          applicationStatusFilter &&
-          (candidate.application_status || 'pending') !== applicationStatusFilter
-        ) return false
+        if (statusFilter && getTreatmentStatus(candidate).key !== statusFilter) return false
         return true
       }),
-    [rows, jobFilter, statusFilter, applicationStatusFilter],
+    [rows, jobFilter, statusFilter],
   )
-
-  const openCreate = () => {
-    setCreateJobId(jobFilter || jobs[0]?.id || '')
-    setDisplayName('')
-    setCreateOpen(true)
-  }
-
-  const createCandidate = async (event) => {
-    event.preventDefault()
-    if (!createJobId) {
-      toast.error('Sélectionnez une offre pour créer une candidature.')
-      return
-    }
-    setCreating(true)
-    try {
-      const candidate = await api.createCandidate(createJobId, {
-        display_name: displayName.trim() || null,
-      })
-      toast.success(`La candidature ${candidate.candidate_reference} a été créée.`)
-      setCreateOpen(false)
-      navigate(`/candidatures/${candidate.id}`)
-    } catch (err) {
-      toast.error(err.message || 'La création de la candidature a échoué.')
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  const confirmDelete = async () => {
-    if (!pendingDelete) return
-    setDeleting(true)
-    try {
-      await api.deleteCandidate(pendingDelete.id)
-      setCandidates((current) => current.filter((candidate) => candidate.id !== pendingDelete.id))
-      toast.success('La candidature et ses documents ont été supprimés.')
-      setPendingDelete(null)
-    } catch (err) {
-      toast.error(err.message || 'La suppression de la candidature a échoué.')
-    } finally {
-      setDeleting(false)
-    }
-  }
 
   const updateApplicationStatus = async (candidate, status) => {
     setUpdatingStatus(candidate.id)
@@ -163,15 +114,21 @@ export default function Candidates() {
           item.id === candidate.id ? { ...item, application_status: status } : item,
         ),
       )
-      toast.success(
-        status === 'accepted'
-          ? 'Candidature acceptée. Le statut est visible dans l’espace candidat.'
-          : 'Candidature refusée. Le statut est visible dans l’espace candidat.',
-      )
+      toast.success('La décision est enregistrée et le candidat sera notifié.')
+      return true
     } catch (err) {
       toast.error(err.message || 'La décision n’a pas pu être enregistrée.')
+      return false
     } finally {
       setUpdatingStatus(null)
+    }
+  }
+
+  const confirmDecision = async () => {
+    if (!pendingDecision) return
+    const { candidate, status } = pendingDecision
+    if (await updateApplicationStatus(candidate, status)) {
+      setPendingDecision(null)
     }
   }
 
@@ -184,7 +141,7 @@ export default function Candidates() {
       render: (candidate) => (
         <div className="min-w-0">
           <Link
-            to={`/candidatures/${candidate.id}`}
+            to={`/recruiter/applications/${candidate.id}`}
             onClick={(event) => event.stopPropagation()}
             className="line-clamp-1 text-sm font-medium text-ink-900 hover:text-brand-700"
           >
@@ -203,7 +160,7 @@ export default function Candidates() {
       render: (candidate) => (
         <div className="min-w-0">
           <Link
-            to={`/offres/${candidate.job_id}`}
+            to={`/recruiter/jobs/${candidate.job_id}`}
             onClick={(event) => event.stopPropagation()}
             className="line-clamp-1 text-xs font-medium text-ink-700 hover:text-brand-700"
           >
@@ -234,11 +191,12 @@ export default function Candidates() {
       ),
     },
     {
-      key: 'processing_status',
+      key: 'treatment_status',
       header: 'Statut de traitement',
       sortable: true,
+      sortValue: (candidate) => getTreatmentStatus(candidate).label,
       render: (candidate) => {
-        const status = CANDIDATE_STATUS[candidate.processing_status] || CANDIDATE_STATUS.aucun_document
+        const status = getTreatmentStatus(candidate)
         return <Badge tone={status.tone}>{status.label}</Badge>
       },
     },
@@ -259,42 +217,47 @@ export default function Candidates() {
       headerClassName: 'text-right',
       className: 'text-right',
       render: (candidate) => (
-        <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-          <Dropdown
-            trigger={
-              <span className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700">
-                <MoreHorizontal className="h-4 w-4" />
-              </span>
-            }
+        <div
+          className="flex flex-wrap justify-end gap-1.5"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Link
+            to={`/recruiter/applications/${candidate.id}`}
+            onClick={(event) => event.stopPropagation()}
           >
-            <DropdownItem icon={Eye} onClick={() => navigate(`/candidatures/${candidate.id}`)}>
-              Consulter
-            </DropdownItem>
-            <DropdownItem
-              icon={Sparkles}
-              onClick={() => navigate(`/candidatures/${candidate.id}?analyse=1`)}
-            >
-              Lancer l'analyse
-            </DropdownItem>
-            <DropdownItem
-              icon={CheckCircle2}
-              onClick={() => updateApplicationStatus(candidate, 'accepted')}
-              disabled={updatingStatus === candidate.id || candidate.application_status === 'accepted'}
-            >
-              Accepter la candidature
-            </DropdownItem>
-            <DropdownItem
-              icon={XCircle}
-              danger
-              onClick={() => updateApplicationStatus(candidate, 'rejected')}
-              disabled={updatingStatus === candidate.id || candidate.application_status === 'rejected'}
-            >
-              Refuser la candidature
-            </DropdownItem>
-            <DropdownItem icon={Trash2} danger onClick={() => setPendingDelete(candidate)}>
-              Supprimer
-            </DropdownItem>
-          </Dropdown>
+            <Button
+              variant="outline"
+              size="icon"
+              icon={Eye}
+              aria-label="Consulter la candidature"
+              title="Consulter"
+            />
+          </Link>
+          <Button
+            variant="soft"
+            size="icon"
+            icon={CheckCircle2}
+            onClick={() => setPendingDecision({ candidate, status: 'accepted' })}
+            aria-label="Accepter la candidature"
+            title="Accepter"
+            disabled={
+              updatingStatus === candidate.id ||
+              ['accepted', 'rejected', 'withdrawn'].includes(candidate.application_status)
+            }
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            icon={XCircle}
+            onClick={() => setPendingDecision({ candidate, status: 'rejected' })}
+            aria-label="Refuser la candidature"
+            title="Refuser"
+            className="text-rose-700 hover:border-rose-300 hover:bg-rose-50"
+            disabled={
+              updatingStatus === candidate.id ||
+              ['accepted', 'rejected', 'withdrawn'].includes(candidate.application_status)
+            }
+          />
         </div>
       ),
     },
@@ -305,19 +268,14 @@ export default function Candidates() {
       <PageHeader
         eyebrow="Gestion"
         title="Candidatures"
-        description="Gérez les profils rattachés à vos offres et importez leurs documents."
-        actions={
-          <Button icon={Plus} onClick={openCreate} disabled={!jobs.length}>
-            Nouvelle candidature
-          </Button>
-        }
+        description="Consultez les candidatures reçues et prenez une décision pour chaque profil."
       />
 
       {!loading && !jobs.length ? (
         <Alert tone="warning" icon={BriefcaseBusiness} title="Aucune offre disponible">
           Créez d'abord une offre d'emploi pour pouvoir enregistrer des candidatures.
           <div className="mt-3">
-            <Link to="/offres/nouvelle">
+            <Link to="/recruiter/jobs/new">
               <Button size="sm" icon={Plus}>
                 Créer une offre
               </Button>
@@ -336,17 +294,13 @@ export default function Candidates() {
         searchKeys={['candidate_reference', 'display_name', 'job_title', 'job_organization']}
         emptyIcon={UsersRound}
         emptyTitle="Aucune candidature"
-        emptyDescription="Créez une candidature depuis une offre ou depuis cette page, puis importez un CV."
+        emptyDescription="Les candidatures envoyées par les candidats avec un CV apparaîtront ici."
         emptyAction={
-          jobs.length ? (
-            <Button icon={Plus} onClick={openCreate}>
-              Créer une candidature
-            </Button>
-          ) : (
-            <Link to="/offres/nouvelle">
+          !jobs.length ? (
+            <Link to="/recruiter/jobs/new">
               <Button icon={Plus}>Créer une offre</Button>
             </Link>
-          )
+          ) : null
         }
         filters={
           <>
@@ -367,23 +321,10 @@ export default function Candidates() {
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
               className="h-9 min-w-[160px]"
-              aria-label="Filtrer par statut"
+              aria-label="Filtrer par statut de traitement"
             >
               <option value="">Tous les statuts</option>
-              {Object.entries(CANDIDATE_STATUS).map(([key, value]) => (
-                <option key={key} value={key}>
-                  {value.label}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={applicationStatusFilter}
-              onChange={(event) => setApplicationStatusFilter(event.target.value)}
-              className="h-9 min-w-[160px]"
-              aria-label="Filtrer par décision"
-            >
-              <option value="">Toutes les décisions</option>
-              {Object.entries(APPLICATION_STATUS).map(([key, value]) => (
+              {Object.entries(TREATMENT_STATUS).map(([key, value]) => (
                 <option key={key} value={key}>
                   {value.label}
                 </option>
@@ -391,25 +332,20 @@ export default function Candidates() {
             </Select>
           </>
         }
-        activeFilterCount={
-          (jobFilter ? 1 : 0) +
-          (statusFilter ? 1 : 0) +
-          (applicationStatusFilter ? 1 : 0)
-        }
+        activeFilterCount={(jobFilter ? 1 : 0) + (statusFilter ? 1 : 0)}
         onClearFilters={() => {
           setJobFilter('')
           setStatusFilter('')
-          setApplicationStatusFilter('')
         }}
-        onRowClick={(candidate) => navigate(`/candidatures/${candidate.id}`)}
+        onRowClick={(candidate) => navigate(`/recruiter/applications/${candidate.id}`)}
         mobileRender={(candidate) => {
-          const status = CANDIDATE_STATUS[candidate.processing_status] || CANDIDATE_STATUS.aucun_document
+          const status = getTreatmentStatus(candidate)
           return (
             <div className="p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <Link
-                    to={`/candidatures/${candidate.id}`}
+                    to={`/recruiter/applications/${candidate.id}`}
                     className="line-clamp-1 text-sm font-semibold text-ink-900"
                   >
                     {candidate.display_name || candidate.candidate_reference}
@@ -426,39 +362,41 @@ export default function Candidates() {
                 </span>
                 <span>{formatDate(candidate.created_at)}</span>
               </div>
-              <div className="mt-3 flex items-center gap-2">
-                <Link to={`/candidatures/${candidate.id}`} className="flex-1">
-                  <Button variant="outline" size="sm" icon={Eye} className="w-full">
-                    Consulter
-                  </Button>
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <Link to={`/recruiter/applications/${candidate.id}`}>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    icon={Eye}
+                    aria-label="Consulter la candidature"
+                    title="Consulter"
+                  />
                 </Link>
                 <Button
                   variant="soft"
-                  size="sm"
+                  size="icon"
                   icon={CheckCircle2}
-                  disabled={updatingStatus === candidate.id || candidate.application_status === 'accepted'}
-                  onClick={() => updateApplicationStatus(candidate, 'accepted')}
-                >
-                  Accepter
-                </Button>
+                  onClick={() => setPendingDecision({ candidate, status: 'accepted' })}
+                  aria-label="Accepter la candidature"
+                  title="Accepter"
+                  disabled={
+                    updatingStatus === candidate.id ||
+                    ['accepted', 'rejected', 'withdrawn'].includes(candidate.application_status)
+                  }
+                />
                 <Button
                   variant="outline"
-                  size="sm"
+                  size="icon"
                   icon={XCircle}
-                  disabled={updatingStatus === candidate.id || candidate.application_status === 'rejected'}
-                  onClick={() => updateApplicationStatus(candidate, 'rejected')}
-                >
-                  Refuser
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-rose-600 hover:bg-rose-50"
-                  onClick={() => setPendingDelete(candidate)}
-                  aria-label="Supprimer la candidature"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                  onClick={() => setPendingDecision({ candidate, status: 'rejected' })}
+                  aria-label="Refuser la candidature"
+                  title="Refuser"
+                  className="text-rose-700 hover:border-rose-300 hover:bg-rose-50"
+                  disabled={
+                    updatingStatus === candidate.id ||
+                    ['accepted', 'rejected', 'withdrawn'].includes(candidate.application_status)
+                  }
+                />
               </div>
             </div>
           )
@@ -466,58 +404,17 @@ export default function Candidates() {
       />
 
       <ConfirmationDialog
-        open={Boolean(pendingDelete)}
-        onClose={() => setPendingDelete(null)}
-        onConfirm={confirmDelete}
-        loading={deleting}
-        title="Supprimer cette candidature ?"
-        description={
-          pendingDelete
-            ? `La candidature ${pendingDelete.display_name || pendingDelete.candidate_reference} et ses ${pendingDelete.document_count} document(s) seront supprimés définitivement.`
-            : ''
-        }
+        open={Boolean(pendingDecision)}
+        onClose={() => setPendingDecision(null)}
+        onConfirm={confirmDecision}
+        loading={Boolean(updatingStatus)}
+        title={pendingDecision?.status === 'accepted' ? 'Confirmer l’acceptation ?' : 'Confirmer le refus ?'}
+        description={pendingDecision
+          ? `Confirmez votre décision pour ${pendingDecision.candidate.display_name || pendingDecision.candidate.candidate_reference}.`
+          : ''}
+        confirmLabel={pendingDecision?.status === 'accepted' ? 'Accepter' : 'Refuser'}
+        danger={pendingDecision?.status === 'rejected'}
       />
-
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Nouvelle candidature"
-        description="Sélectionnez l'offre associée. Une référence interne sera générée automatiquement."
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
-              Annuler
-            </Button>
-            <Button onClick={createCandidate} loading={creating} disabled={!createJobId}>
-              Créer la candidature
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={createCandidate} className="space-y-4">
-          <Select
-            label="Offre d'emploi *"
-            value={createJobId}
-            onChange={(event) => setCreateJobId(event.target.value)}
-          >
-            <option value="">Sélectionner une offre</option>
-            {jobs.map((job) => (
-              <option key={job.id} value={job.id}>
-                {job.title} — {job.organization}
-              </option>
-            ))}
-          </Select>
-          <Input
-            label="Nom d'affichage (facultatif)"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            placeholder="Ex. Candidat 1"
-            maxLength={255}
-            hint="Ce libellé reste interne et ne doit pas servir de critère d'évaluation."
-          />
-        </form>
-      </Modal>
     </div>
   )
 }

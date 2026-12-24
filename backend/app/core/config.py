@@ -26,12 +26,13 @@ class Settings(BaseSettings):
     database_url: str = Field(min_length=1)
     supabase_url: str = ""
     supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
 
     ollama_base_url: str = "http://localhost:11434"
     ollama_embed_model: str = "embeddinggemma"
     ollama_timeout_seconds: float = 120.0
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: float = 120.0
     gemini_temperature: float = 0.1
 

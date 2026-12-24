@@ -90,3 +90,21 @@ async def test_gemini_chat_rejects_empty_model_responses(monkeypatch):
 
     with pytest.raises(GeminiError, match="réponse vide"):
         await service.chat([{"role": "user", "content": "Question"}])
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_explains_invalid_api_key(monkeypatch):
+    service = GeminiService()
+    service.settings = SimpleNamespace(
+        gemini_api_key="invalid-key",
+        gemini_model="gemini-2.5-flash",
+        gemini_temperature=0.1,
+        gemini_timeout_seconds=10,
+    )
+    response = FakeResponse()
+    response.status_code = 400
+    response.json = lambda: {"error": {"message": "API key not valid"}}
+    monkeypatch.setattr(service, "_client", lambda: FakeClient(response))
+
+    with pytest.raises(GeminiError, match="GEMINI_API_KEY"):
+        await service.chat([{"role": "user", "content": "Question pertinente"}])

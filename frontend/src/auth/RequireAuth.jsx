@@ -14,7 +14,15 @@ export default function RequireAuth({ role, children }) {
   }
   if (!user) return <Navigate to="/connexion" replace state={{ from: location }} />
   if (role && userRole !== role) {
-    return <Navigate to={userRole === 'recruiter' ? '/' : '/espace-candidat'} replace />
+    const destinations = {
+      admin: '/admin/dashboard',
+      recruiter: '/recruiter/applications',
+      recruiter_pending: '/recruiter/pending',
+      recruiter_rejected: '/recruiter/rejected',
+      candidate: '/candidate/offers',
+    }
+    const destination = destinations[userRole] || '/connexion'
+    return <Navigate to={destination} replace />
   }
   return children
 }

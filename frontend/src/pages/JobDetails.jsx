@@ -9,7 +9,6 @@ import {
   FileText,
   MessagesSquare,
   Pencil,
-  Plus,
   ShieldCheck,
   Trash2,
   UsersRound,
@@ -21,8 +20,6 @@ import Button from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import ConfirmationDialog from '../components/ui/ConfirmationDialog'
 import DataTable from '../components/ui/Table'
-import Input from '../components/ui/Input'
-import Modal from '../components/ui/Modal'
 import Skeleton from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
 import { api } from '../services/api'
@@ -58,9 +55,6 @@ export default function JobDetails() {
   const [error, setError] = useState(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [displayName, setDisplayName] = useState('')
-  const [creating, setCreating] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -88,27 +82,11 @@ export default function JobDetails() {
     try {
       await api.deleteJob(jobId)
       toast.success("L'offre et ses données associées ont été supprimées.")
-      navigate('/offres')
+      navigate('/recruiter/jobs')
     } catch (err) {
       toast.error(err.message || "La suppression de l'offre a échoué.")
     } finally {
       setDeleting(false)
-    }
-  }
-
-  const createCandidate = async (event) => {
-    event.preventDefault()
-    setCreating(true)
-    try {
-      const candidate = await api.createCandidate(jobId, {
-        display_name: displayName.trim() || null,
-      })
-      toast.success(`La candidature ${candidate.candidate_reference} a été créée.`)
-      navigate(`/candidatures/${candidate.id}`)
-    } catch (err) {
-      toast.error(err.message || "La création de la candidature a échoué.")
-    } finally {
-      setCreating(false)
     }
   }
 
@@ -120,7 +98,7 @@ export default function JobDetails() {
       render: (candidate) => (
         <div className="min-w-0">
           <Link
-            to={`/candidatures/${candidate.id}`}
+            to={`/recruiter/applications/${candidate.id}`}
             onClick={(event) => event.stopPropagation()}
             className="font-mono text-xs font-semibold text-ink-900 hover:text-brand-700"
           >
@@ -169,7 +147,7 @@ export default function JobDetails() {
       className: 'text-right',
       render: (candidate) => (
         <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-          <Link to={`/candidatures/${candidate.id}`}>
+          <Link to={`/recruiter/applications/${candidate.id}`}>
             <Button variant="ghost" size="sm" icon={Eye}>
               Consulter
             </Button>
@@ -201,7 +179,7 @@ export default function JobDetails() {
           title="Offre introuvable"
           description="Cette offre n'existe pas ou n'est plus accessible."
           actions={
-            <Link to="/offres">
+            <Link to="/recruiter/jobs">
               <Button variant="outline" icon={ArrowLeft}>
                 Retour aux offres
               </Button>
@@ -228,17 +206,17 @@ export default function JobDetails() {
         description={`${job.organization} · création le ${formatDate(job.created_at)}`}
         actions={
           <>
-            <Link to="/offres">
+            <Link to="/recruiter/jobs">
               <Button variant="outline" icon={ArrowLeft}>
                 Retour
               </Button>
             </Link>
-            <Link to={`/assistant?job=${job.id}`}>
+            <Link to={`/recruiter/assistant?job=${job.id}`}>
               <Button variant="outline" icon={MessagesSquare}>
                 Assistant IA
               </Button>
             </Link>
-            <Link to={`/offres/${job.id}/modifier`}>
+            <Link to={`/recruiter/jobs/${job.id}/edit`}>
               <Button variant="outline" icon={Pencil}>
                 Modifier
               </Button>
@@ -336,9 +314,6 @@ export default function JobDetails() {
               Références internes, documents importés et statut de traitement.
             </p>
           </div>
-          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-            Nouvelle candidature
-          </Button>
         </div>
 
         <DataTable
@@ -348,13 +323,8 @@ export default function JobDetails() {
           searchKeys={['candidate_reference', 'display_name']}
           emptyIcon={UsersRound}
           emptyTitle="Aucune candidature"
-          emptyDescription="Créez une candidature pour importer un CV et générer une matrice de preuves."
-          emptyAction={
-            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-              Créer une candidature
-            </Button>
-          }
-          onRowClick={(candidate) => navigate(`/candidatures/${candidate.id}`)}
+          emptyDescription="Les candidatures envoyées par les candidats avec un CV apparaîtront ici."
+          onRowClick={(candidate) => navigate(`/recruiter/applications/${candidate.id}`)}
           mobileRender={(candidate) => {
             const candidateStatus =
               CANDIDATE_STATUS[candidate.processing_status] || CANDIDATE_STATUS.aucun_document
@@ -363,7 +333,7 @@ export default function JobDetails() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Link
-                      to={`/candidatures/${candidate.id}`}
+                      to={`/recruiter/applications/${candidate.id}`}
                       className="font-mono text-xs font-semibold text-ink-900"
                     >
                       {candidate.candidate_reference}
@@ -382,7 +352,7 @@ export default function JobDetails() {
                   </span>
                   <span>{formatDate(candidate.created_at)}</span>
                 </div>
-                <Link to={`/candidatures/${candidate.id}`} className="mt-3 block">
+                <Link to={`/recruiter/applications/${candidate.id}`} className="mt-3 block">
                   <Button variant="outline" size="sm" icon={Eye} className="w-full">
                     Consulter la candidature
                   </Button>
@@ -402,38 +372,6 @@ export default function JobDetails() {
         description={`L'offre « ${job.title} », ses ${job.candidate_count} candidature(s) et leurs documents seront supprimés définitivement.`}
       />
 
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Nouvelle candidature"
-        description="Un identifiant interne sera généré. Évitez les données personnelles inutiles."
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
-              Annuler
-            </Button>
-            <Button onClick={createCandidate} loading={creating}>
-              Créer la candidature
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={createCandidate} className="space-y-4">
-          <Input
-            label="Nom d'affichage (facultatif)"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            placeholder="Ex. Candidat 1"
-            maxLength={255}
-            hint="Ce libellé reste interne. Il ne doit pas être utilisé pour évaluer la candidature."
-          />
-          <p className="rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-[11px] leading-relaxed text-ink-500">
-            La référence candidat et l'offre associée permettent d'isoler les documents de chaque
-            candidature.
-          </p>
-        </form>
-      </Modal>
     </div>
   )
 }

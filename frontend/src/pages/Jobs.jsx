@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   BriefcaseBusiness,
   Eye,
-  MoreHorizontal,
   Pencil,
   Plus,
   Trash2,
@@ -14,7 +13,6 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import ConfirmationDialog from '../components/ui/ConfirmationDialog'
 import DataTable from '../components/ui/Table'
-import Dropdown, { DropdownItem } from '../components/ui/Dropdown'
 import Select from '../components/ui/Select'
 import { useToast } from '../components/ui/Toast'
 import { api } from '../services/api'
@@ -74,7 +72,7 @@ export default function Jobs() {
       sortable: true,
       render: (job) => (
         <Link
-          to={`/offres/${job.id}`}
+          to={`/recruiter/jobs/${job.id}`}
           onClick={(event) => event.stopPropagation()}
           className="line-clamp-1 text-sm font-medium text-ink-900 hover:text-brand-700"
         >
@@ -132,24 +130,43 @@ export default function Jobs() {
       headerClassName: 'text-right',
       className: 'text-right',
       render: (job) => (
-        <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-          <Dropdown
-            trigger={
-              <span className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700">
-                <MoreHorizontal className="h-4 w-4" />
-              </span>
-            }
+        <div
+          className="flex justify-end gap-1"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Link
+            to={`/recruiter/jobs/${job.id}`}
+            onClick={(event) => event.stopPropagation()}
           >
-            <DropdownItem icon={Eye} onClick={() => navigate(`/offres/${job.id}`)}>
-              Consulter
-            </DropdownItem>
-            <DropdownItem icon={Pencil} onClick={() => navigate(`/offres/${job.id}/modifier`)}>
-              Modifier
-            </DropdownItem>
-            <DropdownItem icon={Trash2} danger onClick={() => setPendingDelete(job)}>
-              Supprimer
-            </DropdownItem>
-          </Dropdown>
+            <Button
+              variant="ghost"
+              size="icon"
+              icon={Eye}
+              aria-label={`Consulter ${job.title}`}
+              title="Consulter"
+            />
+          </Link>
+          <Link
+            to={`/recruiter/jobs/${job.id}/edit`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              icon={Pencil}
+              aria-label={`Modifier ${job.title}`}
+              title="Modifier"
+            />
+          </Link>
+          <Button
+            variant="ghost"
+            size="icon"
+            icon={Trash2}
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            onClick={() => setPendingDelete(job)}
+            aria-label={`Supprimer ${job.title}`}
+            title="Supprimer"
+          />
         </div>
       ),
     },
@@ -162,7 +179,7 @@ export default function Jobs() {
         title="Offres d'emploi"
         description="Créez et suivez vos offres. Les critères sensibles sont automatiquement bloqués."
         actions={
-          <Link to="/offres/nouvelle">
+          <Link to="/recruiter/jobs/new">
             <Button icon={Plus}>Nouvelle offre</Button>
           </Link>
         }
@@ -180,7 +197,7 @@ export default function Jobs() {
         emptyTitle="Aucune offre d'emploi"
         emptyDescription="Créez une offre pour structurer l'analyse documentaire des candidatures."
         emptyAction={
-          <Link to="/offres/nouvelle">
+          <Link to="/recruiter/jobs/new">
             <Button icon={Plus}>Créer une offre</Button>
           </Link>
         }
@@ -199,7 +216,7 @@ export default function Jobs() {
         }
         activeFilterCount={statusFilter ? 1 : 0}
         onClearFilters={() => setStatusFilter('')}
-        onRowClick={(job) => navigate(`/offres/${job.id}`)}
+        onRowClick={(job) => navigate(`/recruiter/jobs/${job.id}`)}
         mobileRender={(job) => {
           const status = JOB_STATUS[job.status] || JOB_STATUS.ouverte
           return (
@@ -207,7 +224,7 @@ export default function Jobs() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <Link
-                    to={`/offres/${job.id}`}
+                    to={`/recruiter/jobs/${job.id}`}
                     className="line-clamp-1 text-sm font-semibold text-ink-900"
                   >
                     {job.title}
@@ -224,26 +241,34 @@ export default function Jobs() {
                 </span>
                 <span>{formatDate(job.created_at)}</span>
               </div>
-              <div className="mt-3 flex items-center gap-2">
-                <Link to={`/offres/${job.id}`} className="flex-1">
-                  <Button variant="outline" size="sm" className="w-full" icon={Eye}>
-                    Consulter
-                  </Button>
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <Link to={`/recruiter/jobs/${job.id}`}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    icon={Eye}
+                    aria-label={`Consulter ${job.title}`}
+                    title="Consulter"
+                  />
                 </Link>
-                <Link to={`/offres/${job.id}/modifier`} className="flex-1">
-                  <Button variant="ghost" size="sm" className="w-full" icon={Pencil}>
-                    Modifier
-                  </Button>
+                <Link to={`/recruiter/jobs/${job.id}/edit`}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    icon={Pencil}
+                    aria-label={`Modifier ${job.title}`}
+                    title="Modifier"
+                  />
                 </Link>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
                   className="text-rose-600 hover:bg-rose-50"
+                  icon={Trash2}
                   onClick={() => setPendingDelete(job)}
-                  aria-label="Supprimer l'offre"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                  aria-label={`Supprimer ${job.title}`}
+                  title="Supprimer"
+                />
               </div>
             </div>
           )

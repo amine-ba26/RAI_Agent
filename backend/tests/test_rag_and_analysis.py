@@ -1,11 +1,14 @@
 import asyncio
 import json
 
+import pytest
+
 from app.models.candidate import Candidate
 from app.models.conversation import AssistantConversation
 from app.models.job import Job
 from tests.conftest import TEST_RECRUITER
 from app.services import analysis_service, rag_service
+from app.services.gemini_service import GeminiError
 from app.services.rag_service import (
     NO_EVIDENCE_ANSWER,
     _extract_json,
@@ -205,6 +208,8 @@ def test_follow_up_question_uses_conversation_history(db, monkeypatch):
     assert "Quelles compétences Python sont mentionnées" in prompt
     assert "Et Django ?" in prompt
     assert "HISTORIQUE RÉCENT" in prompt
+    assert "CONTEXTE DE L'OFFRE" in prompt
+    assert "Critères obligatoires de l'offre : Python; Docker" in prompt
 
 
 def test_ambiguous_short_question_requests_clarification(db, monkeypatch):
@@ -221,6 +226,31 @@ def test_ambiguous_short_question_requests_clarification(db, monkeypatch):
     assert "imprécise" in result.answer
     assert result.sources == []
     assert result.human_validation_required is True
+
+
+def test_rag_preserves_gemini_error_for_api_handler(db, monkeypatch):
+    _job, candidate = _create_job_and_candidate(db)
+
+    class FailingLLM:
+        async def chat(self, _messages, **_kwargs):
+            raise GeminiError("La clé GEMINI_API_KEY est invalide.")
+
+    monkeypatch.setattr(rag_service, "EmbeddingService", FakeEmbeddingService)
+    monkeypatch.setattr(
+        rag_service,
+        "get_vector_store",
+        lambda: FixedVectorStore([{"text": "Expérience avec Python et FastAPI."}]),
+    )
+    monkeypatch.setattr(rag_service, "GeminiService", FailingLLM)
+
+    with pytest.raises(GeminiError, match="GEMINI_API_KEY"):
+        asyncio.run(
+            rag_service.answer_question(
+                db,
+                candidate,
+                "Quelles compétences Python sont mentionnées ?",
+            )
+        )
 
 def test_citation_validation_neutralizes_hallucinated_quote():
     chunks = [

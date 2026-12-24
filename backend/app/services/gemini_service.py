@@ -36,6 +36,7 @@ class GeminiService:
                 "model": self.settings.gemini_model,
                 "message": "L’assistant nécessite une clé Gemini dans la configuration du serveur.",
             }
+        response: httpx.Response | None = None
         try:
             async with self._client() as client:
                 response = await client.get(
@@ -45,15 +46,22 @@ class GeminiService:
             available = response.is_success
         except httpx.HTTPError:
             available = False
+            response = None
+        if response is not None and response.status_code in {400, 401, 403}:
+            message = "La clé Gemini ou l'accès au modèle n'est pas valide. Vérifiez GEMINI_API_KEY et l'accès au modèle."
+        elif response is not None and response.status_code == 429:
+            message = "La limite ou le quota Gemini est atteint. Vérifiez la configuration de facturation et réessayez."
+        else:
+            message = (
+                "Le modèle Gemini est disponible."
+                if available
+                else "Le modèle Gemini est temporairement indisponible."
+            )
         return {
             "available": available,
             "ready": available,
             "model": self.settings.gemini_model,
-            "message": (
-                "Le modèle Gemini est disponible."
-                if available
-                else "Le modèle Gemini est temporairement indisponible."
-            ),
+            "message": message,
         }
 
     async def chat(
@@ -113,9 +121,22 @@ class GeminiService:
                     json=body,
                 )
                 if response.status_code >= 400:
+                    if response.status_code in {400, 401, 403}:
+                        message = (
+                            "Gemini a refusé la requête. La clé GEMINI_API_KEY est invalide ou "
+                            "n'a pas accès au modèle configuré."
+                        )
+                    elif response.status_code == 429:
+                        message = "Le quota Gemini est atteint. Vérifiez la facturation du projet puis réessayez."
+                    elif response.status_code == 404:
+                        message = "Le modèle Gemini configuré est introuvable ou indisponible pour cette clé."
+                    else:
+                        message = (
+                            "Gemini n’a pas pu générer de réponse. Vérifiez l’accès au modèle "
+                            f"et réessayez (HTTP {response.status_code})."
+                        )
                     raise GeminiError(
-                        "Gemini n’a pas pu générer de réponse. Vérifiez la clé API, l’accès au modèle "
-                        f"et réessayez (HTTP {response.status_code}).",
+                        message,
                         status_code=503,
                     )
                 payload = response.json()

@@ -119,7 +119,7 @@ export default function Settings() {
               </p>
             </div>
           </div>
-          <Link to="/ia-responsable" className="shrink-0">
+          <Link to="/recruiter/responsible-ai" className="shrink-0">
             <Button variant="outline" size="sm" icon={ArrowRight}>
               Voir les principes
             </Button>

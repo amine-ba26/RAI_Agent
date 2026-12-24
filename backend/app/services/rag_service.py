@@ -17,7 +17,7 @@ from app.prompts.rag_prompt import build_user_prompt
 from app.prompts.system_prompt import SYSTEM_PROMPT
 from app.schemas.assistant import ChatResponse, SourceCitation
 from app.services.embedding_service import EmbeddingService
-from app.services.gemini_service import GeminiError, GeminiService
+from app.services.gemini_service import GeminiService
 from app.services.llm_service import OllamaError
 from app.services.responsible_ai import (
     HUMAN_VALIDATION_MESSAGE,
@@ -27,6 +27,14 @@ from app.services.text_cleaner import normalize_for_comparison
 from app.services.vector_store import get_vector_store
 
 NO_EVIDENCE_ANSWER = "Information non trouvée dans les documents disponibles."
+
+
+def _parse_job_criteria(raw: str) -> list[str]:
+    try:
+        parsed = json.loads(raw or "[]")
+    except json.JSONDecodeError:
+        return []
+    return [str(item) for item in parsed] if isinstance(parsed, list) else []
 
 
 class RagError(Exception):
@@ -321,21 +329,18 @@ async def answer_question(
         history=history,
         intent=intent,
         job_title=job.title,
+        job_description=job.description,
+        required_criteria=_parse_job_criteria(job.required_criteria),
+        preferred_criteria=_parse_job_criteria(job.preferred_criteria),
         candidate_reference=candidate.candidate_reference,
     )
-    try:
-        content = await llm.chat(
-            [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            json_mode=True,
-        )
-    except GeminiError as exc:
-        raise RagError(
-            "L'assistant est temporairement indisponible. Réessayez dans quelques instants.",
-            status_code=503,
-        ) from exc
+    content = await llm.chat(
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        json_mode=True,
+    )
 
     parsed = _extract_json(content)
     limitations: list[str] = []

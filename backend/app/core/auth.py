@@ -90,6 +90,45 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Authen
 
     app_metadata = payload.get("app_metadata")
     role = app_metadata.get("role") if isinstance(app_metadata, dict) else None
+    app_metadata = app_metadata if isinstance(app_metadata, dict) else {}
+    user_metadata = payload.get("user_metadata")
+    requested_role = (
+        user_metadata.get("requested_role")
+        if isinstance(user_metadata, dict)
+        else None
+    )
+    request_status = app_metadata.get("recruiter_request_status")
+    if app_metadata.get("account_status") == "suspended":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "COMPTE_SUSPENDU",
+                "message": "Ce compte a été suspendu. Contactez un administrateur.",
+            },
+        )
+    if role == "admin":
+        return AuthenticatedUser(
+            id=user_id,
+            email=payload.get("email") if isinstance(payload.get("email"), str) else None,
+            role="admin",
+        )
+    if request_status == "rejected":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "DEMANDE_RECRUTEUR_REFUSEE",
+                "message": "La demande de compte recruteur n'a pas été approuvée.",
+            },
+        )
+    if role != "recruiter" and requested_role == "recruiter":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "RECRUTEUR_EN_ATTENTE",
+                "message": "Votre demande de compte recruteur est en attente d'approbation.",
+            },
+        )
+
     return AuthenticatedUser(
         id=user_id,
         email=payload.get("email") if isinstance(payload.get("email"), str) else None,
@@ -97,11 +136,34 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Authen
     )
 
 
+def require_admin(user: AuthenticatedUser = Depends(get_current_user)) -> AuthenticatedUser:
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ROLE_ADMIN_REQUIS", "message": "Cette action est réservée aux administrateurs."},
+        )
+    return user
+
+
 def require_recruiter(user: AuthenticatedUser = Depends(get_current_user)) -> AuthenticatedUser:
     if user.role != "recruiter":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "ROLE_RECRUTEUR_REQUIS", "message": "Cette action est réservée aux recruteurs."},
+        )
+    return user
+
+
+def require_recruiter_or_admin(
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> AuthenticatedUser:
+    if user.role not in {"recruiter", "admin"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "ROLE_RECRUTEUR_OU_ADMIN_REQUIS",
+                "message": "Cette action est réservée aux recruteurs et aux administrateurs.",
+            },
         )
     return user
 

@@ -14,28 +14,23 @@ def test_create_and_list_candidates(client, make_job):
 
     listed = client.get(f"/api/jobs/{job['id']}/candidates")
     assert listed.status_code == 200
-    references = {item["candidate_reference"] for item in listed.json()}
-    assert references == {"CAND-001", "CAND-002"}
+    assert listed.json() == []
 
     all_candidates = client.get("/api/candidates")
     assert all_candidates.status_code == 200
-    assert len(all_candidates.json()) == 2
+    assert all_candidates.json() == []
 
 
 def test_candidate_isolation_between_jobs(client, make_job):
     job_a = make_job(title="Offre A")
     job_b = make_job(title="Offre B")
-    candidate_a = client.post(
-        f"/api/jobs/{job_a['id']}/candidates", json={"display_name": "A"}
-    ).json()
+    client.post(f"/api/jobs/{job_a['id']}/candidates", json={"display_name": "A"})
     candidate_b = client.post(
         f"/api/jobs/{job_b['id']}/candidates", json={"display_name": "B"}
     ).json()
 
-    list_a = client.get(f"/api/jobs/{job_a['id']}/candidates").json()
-    list_b = client.get(f"/api/jobs/{job_b['id']}/candidates").json()
-    assert [item["id"] for item in list_a] == [candidate_a["id"]]
-    assert [item["id"] for item in list_b] == [candidate_b["id"]]
+    assert client.get(f"/api/jobs/{job_a['id']}/candidates").json() == []
+    assert client.get(f"/api/jobs/{job_b['id']}/candidates").json() == []
 
     mismatch = client.post(
         "/api/assistant/chat",
@@ -152,17 +147,88 @@ def test_candidate_can_apply_once_and_only_sees_own_applications(
 
     applications = client.get("/api/candidate/applications")
     assert applications.status_code == 200
-    assert len(applications.json()) == 1
-    assert applications.json()[0]["id"] == created.json()["id"]
-    assert applications.json()[0]["job_title"] == job["title"]
+    assert applications.json() == []
 
     duplicate = client.post(f"/api/jobs/{job['id']}/candidates", json={})
     assert duplicate.status_code == 409
     assert duplicate.json()["detail"]["code"] == "CANDIDATURE_EXISTANTE"
 
 
-def test_recruiter_decision_is_visible_to_candidate(client, make_job, as_candidate):
+def test_candidate_can_permanently_delete_own_application(client, make_job, as_candidate):
+    from app.core.auth import AuthenticatedUser, get_current_user
+    from tests.conftest import TEST_RECRUITER
+
+    client.app.dependency_overrides[get_current_user] = lambda: TEST_RECRUITER
+    job = make_job()
+    client.app.dependency_overrides[get_current_user] = lambda: as_candidate
+    candidate = client.post(f"/api/jobs/{job['id']}/candidates", json={}).json()
+
+    other_candidate = AuthenticatedUser(
+        id="00000000-0000-0000-0000-000000000003",
+        email="other@example.test",
+        role="candidate",
+    )
+    client.app.dependency_overrides[get_current_user] = lambda: other_candidate
+    denied = client.delete(f"/api/candidates/{candidate['id']}")
+    assert denied.status_code == 404
+
+    client.app.dependency_overrides[get_current_user] = lambda: as_candidate
+    deleted = client.delete(f"/api/candidates/{candidate['id']}")
+
+    assert deleted.status_code == 204
+    assert client.get(f"/api/candidates/{candidate['id']}").status_code == 404
+
+
+def test_recruiter_lists_hide_applications_without_documents(client, make_job):
+    job = make_job()
+    client.post(f"/api/jobs/{job['id']}/candidates", json={})
+
+    assert client.get("/api/candidates").json() == []
+    assert client.get(f"/api/jobs/{job['id']}/candidates").json() == []
+
+
+def test_application_submission_requires_processed_resume(
+    client, make_job, as_candidate, monkeypatch, tmp_path
+):
     from app.core.auth import get_current_user
+    from app.services import document_service
+    from tests.helpers import CV_A_PAGES, build_pdf
+    from tests.test_documents_api import FakeEmbeddingService
+    from tests.conftest import TEST_RECRUITER
+
+    client.app.dependency_overrides[get_current_user] = lambda: TEST_RECRUITER
+    job = make_job()
+    client.app.dependency_overrides[get_current_user] = lambda: as_candidate
+    candidate = client.post(f"/api/jobs/{job['id']}/candidates", json={}).json()
+
+    rejected = client.post(f"/api/candidate/{candidate['id']}/submit", json={})
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"]["code"] == "CV_REQUIS"
+
+    monkeypatch.setattr(document_service, "EmbeddingService", FakeEmbeddingService)
+    pdf = build_pdf(tmp_path / "cv.pdf", CV_A_PAGES).read_bytes()
+    uploaded = client.post(
+        f"/api/candidates/{candidate['id']}/documents",
+        files={"file": ("cv.pdf", pdf, "application/pdf")},
+    )
+    assert uploaded.status_code == 201
+    assert uploaded.json()["processing_status"] == "traite"
+
+    submitted = client.post(f"/api/candidate/{candidate['id']}/submit", json={})
+    assert submitted.status_code == 200
+    assert submitted.json()["application_status"] == "submitted"
+    assert [item["id"] for item in client.get("/api/candidate/applications").json()] == [
+        candidate["id"]
+    ]
+
+
+def test_recruiter_decision_is_visible_to_candidate(
+    client, make_job, as_candidate, monkeypatch, tmp_path
+):
+    from app.core.auth import get_current_user
+    from app.services import document_service
+    from tests.helpers import CV_A_PAGES, build_pdf
+    from tests.test_documents_api import FakeEmbeddingService
     from tests.conftest import TEST_RECRUITER
 
     client.app.dependency_overrides[get_current_user] = lambda: TEST_RECRUITER
@@ -172,7 +238,20 @@ def test_recruiter_decision_is_visible_to_candidate(client, make_job, as_candida
         f"/api/jobs/{job['id']}/candidates",
         json={"display_name": "Compte candidat"},
     ).json()
+    monkeypatch.setattr(document_service, "EmbeddingService", FakeEmbeddingService)
+    pdf = build_pdf(tmp_path / "cv.pdf", CV_A_PAGES).read_bytes()
+    upload = client.post(
+        f"/api/candidates/{candidate['id']}/documents",
+        files={"file": ("cv.pdf", pdf, "application/pdf")},
+    )
+    assert upload.status_code == 201
 
+    client.app.dependency_overrides[get_current_user] = lambda: TEST_RECRUITER
+    recruiter_list = client.get("/api/candidates")
+    assert recruiter_list.status_code == 200
+    assert [item["id"] for item in recruiter_list.json()] == [candidate["id"]]
+
+    client.app.dependency_overrides[get_current_user] = lambda: as_candidate
     assert client.patch(
         f"/api/candidates/{candidate['id']}/status",
         json={"status": "accepted"},
@@ -190,3 +269,39 @@ def test_recruiter_decision_is_visible_to_candidate(client, make_job, as_candida
     visible = client.get("/api/candidate/applications")
     assert visible.status_code == 200
     assert visible.json()[0]["application_status"] == "accepted"
+    notifications = client.get("/api/notifications")
+    assert notifications.status_code == 200
+    assert any(
+        item["application_id"] == candidate["id"]
+        and item["notification_type"] == "application_accepted"
+        for item in notifications.json()
+    )
+
+
+def test_recruiter_rejection_notifies_candidate(client, make_job, as_candidate):
+    from app.core.auth import get_current_user
+    from tests.conftest import TEST_RECRUITER
+
+    client.app.dependency_overrides[get_current_user] = lambda: TEST_RECRUITER
+    job = make_job()
+    client.app.dependency_overrides[get_current_user] = lambda: as_candidate
+    candidate = client.post(
+        f"/api/jobs/{job['id']}/candidates",
+        json={"display_name": "Compte candidat"},
+    ).json()
+
+    client.app.dependency_overrides[get_current_user] = lambda: TEST_RECRUITER
+    decided = client.patch(
+        f"/api/candidates/{candidate['id']}/status",
+        json={"status": "rejected"},
+    )
+    assert decided.status_code == 200
+
+    client.app.dependency_overrides[get_current_user] = lambda: as_candidate
+    notifications = client.get("/api/notifications")
+    assert notifications.status_code == 200
+    assert any(
+        item["application_id"] == candidate["id"]
+        and item["notification_type"] == "application_rejected"
+        for item in notifications.json()
+    )

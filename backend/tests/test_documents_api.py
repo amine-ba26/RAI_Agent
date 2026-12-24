@@ -65,6 +65,34 @@ def test_document_upload_indexes_chunks_and_deletes_vectors(
     assert client.get(f"/api/candidates/{candidate['id']}/documents").json() == []
 
 
+def test_document_download_returns_file_for_authorized_recruiter(
+    client, db, make_candidate, tmp_path
+):
+    candidate = make_candidate()
+    content = b"%PDF-1.4\nprivate candidate document"
+    stored_path = tmp_path / "cv.pdf"
+    stored_path.write_bytes(content)
+    document = Document(
+        candidate_id=candidate["id"],
+        filename="cv.pdf",
+        stored_path=str(stored_path),
+        document_type="pdf",
+        number_of_pages=1,
+        chunk_count=0,
+        processing_status="traite",
+    )
+    db.add(document)
+    db.commit()
+    db.refresh(document)
+
+    response = client.get(f"/api/documents/{document.id}/download")
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "application/pdf"
+    assert 'filename="cv.pdf"' in response.headers["content-disposition"]
+
+
 def test_unsupported_file_is_rejected(client, make_candidate):
     candidate = make_candidate()
     response = _upload(client, candidate["id"], "cv.txt", b"texte", "text/plain")

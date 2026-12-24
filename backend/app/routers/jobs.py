@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.auth import AuthenticatedUser, require_candidate, require_recruiter
+from app.core.auth import (
+    AuthenticatedUser,
+    require_candidate,
+    require_recruiter,
+    require_recruiter_or_admin,
+)
 from app.core.database import get_db
 from app.models.candidate import Candidate
 from app.models.document import Document
@@ -42,7 +48,10 @@ def _parse_criteria(raw: str) -> list[str]:
 
 def _job_counts(db: Session, job_id: str) -> tuple[int, int]:
     candidate_count = db.scalar(
-        select(func.count(Candidate.id)).where(Candidate.job_id == job_id)
+        select(func.count(Candidate.id)).where(
+            Candidate.job_id == job_id,
+            Candidate.documents.any(),
+        )
     ) or 0
     document_count = db.scalar(
         select(func.count(Document.id))
@@ -54,6 +63,12 @@ def _job_counts(db: Session, job_id: str) -> tuple[int, int]:
 
 def serialize_job(db: Session, job: Job) -> JobRead:
     candidate_count, document_count = _job_counts(db, job.id)
+    try:
+        questions = json.loads(job.application_questions or "[]")
+        if not isinstance(questions, list):
+            questions = []
+    except json.JSONDecodeError:
+        questions = []
     return JobRead(
         id=job.id,
         title=job.title,
@@ -62,6 +77,19 @@ def serialize_job(db: Session, job: Job) -> JobRead:
         required_criteria=_parse_criteria(job.required_criteria),
         preferred_criteria=_parse_criteria(job.preferred_criteria),
         status=job.status,
+        responsibilities=job.responsibilities,
+        department=job.department,
+        category=job.category,
+        location=job.location,
+        workplace_type=job.workplace_type,
+        employment_type=job.employment_type,
+        experience_level=job.experience_level,
+        salary_min=job.salary_min,
+        salary_max=job.salary_max,
+        salary_currency=job.salary_currency,
+        positions=job.positions,
+        application_deadline=job.application_deadline,
+        application_questions=questions,
         created_at=job.created_at,
         updated_at=job.updated_at,
         candidate_count=candidate_count,
@@ -100,6 +128,20 @@ def create_job(
         required_criteria=json.dumps(payload.required_criteria, ensure_ascii=False),
         preferred_criteria=json.dumps(payload.preferred_criteria, ensure_ascii=False),
         status=payload.status,
+        responsibilities=payload.responsibilities,
+        department=payload.department,
+        category=payload.category,
+        location=payload.location,
+        workplace_type=payload.workplace_type,
+        employment_type=payload.employment_type,
+        experience_level=payload.experience_level,
+        salary_min=payload.salary_min,
+        salary_max=payload.salary_max,
+        salary_currency=payload.salary_currency,
+        positions=payload.positions,
+        application_deadline=payload.application_deadline,
+        application_questions=json.dumps(payload.application_questions, ensure_ascii=False),
+        published_at=datetime.now(timezone.utc) if payload.status == "ouverte" else None,
     )
     db.add(job)
     db.commit()
@@ -112,9 +154,11 @@ def list_jobs(
     q: str | None = Query(default=None, max_length=200),
     job_status: str | None = Query(default=None, alias="status"),
     db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(require_recruiter),
+    user: AuthenticatedUser = Depends(require_recruiter_or_admin),
 ) -> list[JobRead]:
-    statement = select(Job).where(Job.owner_id == user.id).order_by(Job.created_at.desc())
+    statement = select(Job).order_by(Job.created_at.desc())
+    if user.role != "admin":
+        statement = statement.where(Job.owner_id == user.id)
     if q:
         pattern = f"%{q.strip()}%"
         statement = statement.where(
@@ -130,9 +174,12 @@ def list_jobs(
 def get_job(
     job_id: str,
     db: Session = Depends(get_db),
-    user: AuthenticatedUser = Depends(require_recruiter),
+    user: AuthenticatedUser = Depends(require_recruiter_or_admin),
 ) -> JobRead:
-    job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == user.id))
+    statement = select(Job).where(Job.id == job_id)
+    if user.role != "admin":
+        statement = statement.where(Job.owner_id == user.id)
+    job = db.scalar(statement)
     if not job:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -174,13 +221,26 @@ def update_job(
         job.preferred_criteria = json.dumps(payload.preferred_criteria, ensure_ascii=False)
     if payload.status is not None:
         job.status = payload.status
+        if payload.status == "ouverte":
+            job.published_at = job.published_at or datetime.now(timezone.utc)
+    optional_fields = (
+        "responsibilities", "department", "category", "location", "workplace_type",
+        "employment_type", "experience_level", "salary_min", "salary_max",
+        "salary_currency", "positions", "application_deadline",
+    )
+    for field_name in optional_fields:
+        value = getattr(payload, field_name)
+        if value is not None:
+            setattr(job, field_name, value)
+    if payload.application_questions is not None:
+        job.application_questions = json.dumps(payload.application_questions, ensure_ascii=False)
 
     db.commit()
     db.refresh(job)
     return serialize_job(db, job)
 
 
-@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_job(
     job_id: str,
     db: Session = Depends(get_db),

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import mimetypes
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -124,6 +128,26 @@ def list_documents(
     return [DocumentRead.model_validate(document) for document in documents]
 
 
+@router.get("/documents/{document_id}/download")
+def download_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> FileResponse:
+    document = _get_document_or_404(db, document_id, user)
+    file_path = Path(document.stored_path)
+    if not file_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "FICHIER_INTROUVABLE", "message": "Le fichier de ce document est introuvable."},
+        )
+    return FileResponse(
+        path=file_path,
+        media_type=mimetypes.guess_type(document.filename)[0] or "application/octet-stream",
+        filename=document.filename,
+    )
+
+
 @router.post("/documents/{document_id}/reprocess", response_model=DocumentRead)
 async def reprocess(
     document_id: str,
@@ -135,7 +159,11 @@ async def reprocess(
     return DocumentRead.model_validate(document)
 
 
-@router.delete("/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+)
 def delete_document(
     document_id: str,
     db: Session = Depends(get_db),

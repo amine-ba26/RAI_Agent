@@ -1,4 +1,4 @@
-import { FileText, RefreshCw, Trash2 } from 'lucide-react'
+import { Download, FileText, RefreshCw, Trash2 } from 'lucide-react'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import EmptyState from '../ui/EmptyState'
@@ -8,14 +8,16 @@ export default function DocumentList({
   documents = [],
   onDelete,
   onReprocess,
+  onDownload,
   busyDocumentId = null,
+  downloadingDocumentId = null,
 }) {
   if (!documents.length) {
     return (
       <EmptyState
         icon={FileText}
-        title="Aucun document importé"
-        description="Importez un CV au format PDF ou DOCX pour l'analyser."
+        title="Aucun document associé"
+        description="Aucun document n'est associé à cette candidature."
         className="py-10"
       />
     )
@@ -38,6 +40,7 @@ export default function DocumentList({
           {documents.map((document) => {
             const status = DOCUMENT_STATUS[document.processing_status] || DOCUMENT_STATUS.en_attente
             const busy = busyDocumentId === document.id
+            const downloading = downloadingDocumentId === document.id
             return (
               <tr key={document.id} className="align-top">
                 <td className="px-3 py-3">
@@ -67,6 +70,17 @@ export default function DocumentList({
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex items-center justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onDownload?.(document)}
+                      loading={downloading}
+                      disabled={Boolean(downloadingDocumentId)}
+                      aria-label={`Télécharger ${document.filename}`}
+                      title="Télécharger le document"
+                    >
+                      <Download className="h-4 w-4" />
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"

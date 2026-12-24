@@ -77,6 +77,21 @@ function query(params = {}) {
 export const api = {
   health: () => request('/health'),
   dashboard: () => request('/dashboard'),
+  adminOverview: () => request('/admin/overview'),
+  listAdminAccounts: () => request('/admin/accounts'),
+  updateAdminAccountStatus: (id, is_active) =>
+    request(`/admin/accounts/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active }),
+    }),
+  listRecruiterRequests: () => request('/admin/recruiter-requests'),
+  approveRecruiterRequest: (id) =>
+    request(`/admin/recruiter-requests/${id}/approve`, { method: 'POST' }),
+  rejectRecruiterRequest: (id, reason = null) =>
+    request(`/admin/recruiter-requests/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
 
   listJobs: (params) => request(`/jobs${query(params)}`),
   getJob: (id) => request(`/jobs/${id}`),
@@ -91,6 +106,22 @@ export const api = {
   listCandidates: (params) => request(`/candidates${query(params)}`),
   listCandidateJobs: () => request('/candidate/jobs'),
   listMyApplications: () => request('/candidate/applications'),
+  updateApplicationDraft: (id, payload) =>
+    request(`/candidate/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  submitApplication: (id, payload) =>
+    request(`/candidate/${id}/submit`, { method: 'POST', body: JSON.stringify(payload) }),
+  withdrawApplication: (id) =>
+    request(`/candidate/${id}/withdraw`, { method: 'POST' }),
+  getCandidateProfile: () => request('/candidate/profile'),
+  updateCandidateProfile: (payload) =>
+    request('/candidate/profile', { method: 'PUT', body: JSON.stringify(payload) }),
+  getRecruiterProfile: () => request('/recruiter/profile'),
+  updateRecruiterProfile: (payload) =>
+    request('/recruiter/profile', { method: 'PUT', body: JSON.stringify(payload) }),
+  listNotifications: () => request('/notifications'),
+  notificationCount: () => request('/notifications/unread-count'),
+  markNotificationRead: (id) => request(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () => request('/notifications/read-all', { method: 'POST' }),
   updateCandidateStatus: (id, status) =>
     request(`/candidates/${id}/status`, {
       method: 'PATCH',
@@ -111,6 +142,47 @@ export const api = {
     request('/assistant/chat', { method: 'POST', body: JSON.stringify(payload) }),
   listConversations: (candidateId) =>
     request(`/assistant/conversations${query({ candidate_id: candidateId })}`),
+}
+
+export async function downloadDocument(documentId, filename) {
+  const headers = new Headers()
+  if (supabase) {
+    const { data, error } = await supabase.auth.getSession()
+    if (error) {
+      throw new ApiError(
+        'Votre session ne peut pas être vérifiée. Reconnectez-vous.',
+        401,
+        'SESSION_INVALIDE',
+      )
+    }
+    if (data.session?.access_token) {
+      headers.set('Authorization', `Bearer ${data.session.access_token}`)
+    }
+  }
+
+  let response
+  try {
+    response = await fetch(`${API_URL}/documents/${documentId}/download`, { headers })
+  } catch {
+    throw new ApiError(
+      "Impossible de joindre le service. Vérifiez votre connexion puis réessayez.",
+      0,
+      'BACKEND_INJOIGNABLE',
+    )
+  }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw parseError(payload, response.status)
+  }
+
+  const url = window.URL.createObjectURL(await response.blob())
+  const link = window.document.createElement('a')
+  link.href = url
+  link.download = filename
+  window.document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 1000)
 }
 
 export function uploadDocument(candidateId, file, onProgress) {

@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.database import init_db
-from app.routers import assistant, candidates, dashboard, documents, health, jobs
+from app.routers import admin, assistant, candidates, dashboard, documents, health, jobs, profiles
 
 settings = get_settings()
 
@@ -77,6 +77,10 @@ app.include_router(candidates.router)
 app.include_router(candidates.candidate_router)
 app.include_router(documents.router)
 app.include_router(assistant.router)
+app.include_router(profiles.candidate_router)
+app.include_router(profiles.recruiter_router)
+app.include_router(profiles.notification_router)
+app.include_router(admin.router)
 
 
 @app.get("/", tags=["Racine"])

@@ -23,6 +23,19 @@ class JobBase(BaseModel):
     required_criteria: list[str] = Field(default_factory=list)
     preferred_criteria: list[str] = Field(default_factory=list)
     status: str = Field(default="ouverte", max_length=32)
+    responsibilities: str = Field(default="", max_length=20000)
+    department: str = Field(default="", max_length=255)
+    category: str = Field(default="", max_length=255)
+    location: str = Field(default="", max_length=255)
+    workplace_type: str = Field(default="on_site", max_length=32)
+    employment_type: str = Field(default="full_time", max_length=32)
+    experience_level: str = Field(default="", max_length=32)
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str = Field(default="EUR", max_length=8)
+    positions: int = Field(default=1, ge=1, le=1000)
+    application_deadline: datetime | None = None
+    application_questions: list[dict] = Field(default_factory=list)
 
     @field_validator("required_criteria", "preferred_criteria")
     @classmethod
@@ -49,6 +62,19 @@ class JobUpdate(BaseModel):
     required_criteria: list[str] | None = None
     preferred_criteria: list[str] | None = None
     status: str | None = None
+    responsibilities: str | None = None
+    department: str | None = None
+    category: str | None = None
+    location: str | None = None
+    workplace_type: str | None = None
+    employment_type: str | None = None
+    experience_level: str | None = None
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    positions: int | None = Field(default=None, ge=1, le=1000)
+    application_deadline: datetime | None = None
+    application_questions: list[dict] | None = None
 
     @field_validator("required_criteria", "preferred_criteria")
     @classmethod
